@@ -3,17 +3,20 @@ import JSZip from 'jszip'
 import {
   Archive,
   CheckCircle2,
+  Crop,
   Download,
   ImagePlus,
   Loader2,
   Trash2,
   AlertTriangle,
 } from 'lucide-react'
+import type { CropRect } from '../core/cropHelper'
 import type { DetectionResult } from '../core/watermark'
 import { extractDropSources } from '../core/dropHelper'
 import { processImageInWorker } from '../core/workerClient'
 import { vi } from '../i18n/vi'
 import { BeforeAfterCompare } from './BeforeAfterCompare'
+import { CropEditor } from './CropEditor'
 
 export interface ProcessedImageItem {
   id: string
@@ -22,6 +25,8 @@ export interface ProcessedImageItem {
   height: number
   originalUrl: string
   cleanedUrl: string
+  croppedUrl?: string
+  cropRect?: CropRect | null
   rgba: Uint8ClampedArray
   detection: DetectionResult
   status: 'processing' | 'done' | 'error'
@@ -84,6 +89,7 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [isZipping, setIsZipping] = useState(false)
+  const [showCropEditor, setShowCropEditor] = useState(false)
   const [dropError, setDropError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -264,7 +270,7 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
 
   const handleDownloadSingle = (item: ProcessedImageItem) => {
     const a = document.createElement('a')
-    a.href = item.cleanedUrl
+    a.href = item.croppedUrl ?? item.cleanedUrl
     a.download = item.filename
     a.click()
   }
@@ -275,7 +281,7 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
     try {
       const zip = new JSZip()
       for (const item of items) {
-        const res = await fetch(item.cleanedUrl)
+        const res = await fetch(item.croppedUrl ?? item.cleanedUrl)
         const blob = await res.blob()
         zip.file(item.filename, blob)
       }
@@ -430,19 +436,77 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
                     </span>
                   )}
                   <span className="font-mono text-xs text-slate-400">
-                    {activeItem.width}×{activeItem.height}
+                    {activeItem.cropRect
+                      ? `${activeItem.cropRect.width}×${activeItem.cropRect.height} (${vi.remove.crop.appliedBadge})`
+                      : `${activeItem.width}×${activeItem.height}`}
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleDownloadSingle(activeItem)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7] transition-colors"
-                >
-                  <Download className="h-4 w-4" />
-                  {vi.remove.downloadPng}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeItem.status === 'done' && (
+                    <button
+                      type="button"
+                      onClick={() => setShowCropEditor((v) => !v)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium transition-colors ${
+                        showCropEditor
+                          ? 'border-[#38BDF8] bg-[#38BDF8]/15 text-[#38BDF8]'
+                          : 'border-[#252C3D] bg-[#13161F] text-slate-200 hover:border-[#38BDF8]/50'
+                      }`}
+                    >
+                      <Crop className="h-4 w-4" />
+                      {vi.remove.crop.toggle}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadSingle(activeItem)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7] transition-colors"
+                  >
+                    <Download className="h-4 w-4" />
+                    {vi.remove.downloadPng}
+                  </button>
+                </div>
               </div>
+
+              {showCropEditor && activeItem.status === 'done' && (
+                <CropEditor
+                  imageUrl={activeItem.cleanedUrl}
+                  imgWidth={activeItem.width}
+                  imgHeight={activeItem.height}
+                  initialCrop={activeItem.cropRect ?? null}
+                  onApplyCrop={(rect, croppedDataUrl) => {
+                    setItems((prev) =>
+                      prev.map((it) =>
+                        it.id === activeItem.id
+                          ? { ...it, cropRect: rect, croppedUrl: croppedDataUrl }
+                          : it,
+                      ),
+                    )
+                    setShowCropEditor(false)
+                  }}
+                  onResetCrop={() => {
+                    setItems((prev) =>
+                      prev.map((it) =>
+                        it.id === activeItem.id
+                          ? { ...it, cropRect: null, croppedUrl: undefined }
+                          : it,
+                      ),
+                    )
+                    setShowCropEditor(false)
+                  }}
+                />
+              )}
+
+              {activeItem.croppedUrl && !showCropEditor && (
+                <div className="overflow-hidden rounded-xl border border-[#38BDF8]/30 bg-[#0B0D12] p-3 text-center">
+                  <img
+                    src={activeItem.croppedUrl}
+                    alt={activeItem.filename}
+                    className="mx-auto max-h-[460px] rounded-lg object-contain"
+                  />
+                </div>
+              )}
 
               <BeforeAfterCompare
                 originalUrl={activeItem.originalUrl}

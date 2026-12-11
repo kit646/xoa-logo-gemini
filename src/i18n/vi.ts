@@ -36,6 +36,17 @@ export const vi = {
     sizeLabel: 'Kích thước logo',
     emptyState: 'Chưa có ảnh nào. Hãy kéo thả, chọn ảnh hoặc nhấn Ctrl+V để bắt đầu.',
     zipping: 'Đang nén ZIP...',
+    crop: {
+      toggle: 'Tùy chỉnh khung hình',
+      title: 'Cắt & tùy chỉnh tỷ lệ khung hình trước khi tải',
+      presetLabel: 'Tỷ lệ khung hình',
+      scaleLabel: 'Thu phóng vùng cắt',
+      centerBtn: 'Căn giữa',
+      applyBtn: 'Áp dụng khung hình',
+      resetBtn: 'Khôi phục đầy đủ',
+      appliedBadge: 'Đã cắt khung hình',
+      dragHint: 'Kéo vùng sáng trên ảnh để di chuyển khung hình.',
+    },
   },
   generate: {
     title: 'Tạo ảnh AI với Gemini Nano Banana',

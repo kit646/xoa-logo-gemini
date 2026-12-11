@@ -55,12 +55,12 @@ export function SettingsTab({
   }, [apiKey, githubToken])
 
   useEffect(() => {
-    if (!keyInput.trim()) {
+    if (!tokenInput.trim()) {
       setSyncId('')
       return
     }
-    computeSyncId(keyInput.trim()).then(setSyncId).catch(() => setSyncId(''))
-  }, [keyInput])
+    computeSyncId(tokenInput.trim()).then(setSyncId).catch(() => setSyncId(''))
+  }, [tokenInput])
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault()
@@ -125,12 +125,6 @@ export function SettingsTab({
               {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
-          {syncId && (
-            <div className="flex items-center justify-between rounded-lg bg-[#0B0D12] px-3 py-1.5 text-[11px] text-slate-400">
-              <span>{vi.settings.syncIdPreview}:</span>
-              <span className="font-mono text-[#38BDF8]">{syncId.slice(0, 16)}…</span>
-            </div>
-          )}
         </div>
 
         {/* GitHub Token */}
@@ -183,6 +177,13 @@ export function SettingsTab({
               {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
+
+          {syncId && (
+            <div className="flex items-center justify-between rounded-lg bg-[#0B0D12] px-3 py-1.5 text-[11px] text-slate-400">
+              <span>{vi.settings.syncIdPreview}:</span>
+              <span className="font-mono text-[#38BDF8]">{syncId.slice(0, 16)}…</span>
+            </div>
+          )}
 
           {/* Step-by-step GitHub Token Guide */}
           <div className="pt-1">
@@ -289,14 +290,10 @@ export function SettingsTab({
             onClick={() => {
               const k = keyInput.trim()
               const t = tokenInput.trim()
-              if (!k || !t) {
+              if (!t) {
                 setMessage({
                   type: 'err',
-                  text: !k && !t
-                    ? 'Vui lòng nhập cả Khóa đồng bộ (Gemini API Key) và GitHub Token trước khi đồng bộ.'
-                    : !k
-                      ? 'Bạn mới nhập GitHub Token — vui lòng nhập thêm Gemini API Key (hoặc mật khẩu đồng bộ chung giữa các máy) vào mục 1.'
-                      : 'Vui lòng nhập thêm GitHub Token vào mục 2.',
+                  text: 'Vui lòng nhập GitHub Token vào mục 2 trước khi đồng bộ.',
                 })
                 return
               }

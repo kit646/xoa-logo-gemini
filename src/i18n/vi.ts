@@ -85,7 +85,7 @@ export const vi = {
     syncNow: 'Đồng bộ ngay',
     syncing: 'Đang đồng bộ...',
     missingSyncCreds:
-      'Để đồng bộ, bạn cần nhập đủ cả Gemini API Key (hoặc mật khẩu đồng bộ chung) VÀ GitHub Token trong tab Cài đặt.',
+      'Để đồng bộ giữa các máy, bạn chỉ cần nhập cùng GitHub Token trong tab Cài đặt.',
     goToSettings: 'Mở Cài đặt',
     filterAll: 'Tất cả',
     filterGenerated: 'Ảnh AI đã tạo',
@@ -99,12 +99,11 @@ export const vi = {
   },
   settings: {
     title: 'Cài đặt API & Đồng bộ đa thiết bị',
-    geminiSection: '1. Gemini API Key (hoặc Khóa mã hóa đồng bộ)',
-    geminiDesc:
-      'Dùng để tạo ảnh AI và làm khóa gốc sinh mã hóa đồng bộ (Sync ID & AES-GCM). Nếu chỉ dùng tính năng Xóa logo & Đồng bộ, bạn có thể nhập một mật khẩu bí mật giống nhau trên các máy. Chỉ lưu trong localStorage.',
-    githubSection: '2. GitHub Token (Đồng bộ mã hóa)',
+    geminiSection: '1. Gemini API Key (tùy chọn, chỉ dùng khi tạo ảnh AI)',
+    geminiDesc: 'Chỉ cần nhập nếu bạn sử dụng tab Tạo ảnh AI. Lưu trong trình duyệt (localStorage).',
+    githubSection: '2. GitHub Token (Đồng bộ mã hóa giữa các máy)',
     githubDesc:
-      'Tạo Fine-grained Personal Access Token chỉ có quyền Contents: Read and write trên repo riêng tư kit646/xoa-logo-gemini-data. Mọi dữ liệu được mã hóa AES-GCM bằng Web Crypto trước khi đẩy lên GitHub.',
+      'Chỉ cần nhập cùng GitHub Fine-grained Token (quyền Contents: Read and write trên repo kit646/xoa-logo-gemini-data) ở các máy để đồng bộ toàn bộ lịch sử. Dữ liệu được mã hóa AES-GCM bằng Web Crypto trước khi đẩy lên.',
     githubTokenLabel: 'GitHub Fine-grained Token',
     githubTokenPlaceholder: 'github_pat_...',
     repoLabel: 'Kho dữ liệu đồng bộ',
@@ -119,7 +118,7 @@ export const vi = {
     syncIdle: 'Sẵn sàng',
     syncInProgress: 'Đang đồng bộ...',
     syncSuccess: 'Đã đồng bộ lúc',
-    syncDisabled: 'Chưa cấu hình đủ Gemini key & GitHub token',
+    syncDisabled: 'Chưa nhập GitHub Token',
     syncError: 'Lỗi đồng bộ',
     logoutDevice: 'Đăng xuất máy này',
     logoutConfirm: 'Đã xóa toàn bộ API key, GitHub token và dữ liệu cục bộ trên máy này.',

@@ -39,7 +39,7 @@ export function App() {
     lastSyncedAt: number | null
     error?: string
   }>({
-    status: loadGeminiApiKey() && loadGithubToken() ? 'idle' : 'disabled',
+    status: loadGithubToken() ? 'idle' : 'disabled',
     lastSyncedAt: null,
   })
 
@@ -55,9 +55,8 @@ export function App() {
   }, [refreshLocalHistory])
 
   const triggerSync = useCallback(async () => {
-    const key = apiKey.trim()
     const token = githubToken.trim()
-    if (!key || !token) {
+    if (!token) {
       setSyncState({ status: 'disabled', lastSyncedAt: null })
       return
     }
@@ -67,7 +66,7 @@ export function App() {
 
     try {
       const remote = new GitHubRemoteStore(token)
-      const res = await runSync(key, remote, {
+      const res = await runSync(token, remote, {
         getItems: getAllLocalItems,
         putItems: putManyLocalItems,
         getSettings: getLocalSettings,
@@ -84,11 +83,11 @@ export function App() {
     } finally {
       syncLockRef.current = false
     }
-  }, [apiKey, githubToken, refreshLocalHistory])
+  }, [githubToken, refreshLocalHistory])
 
   // Sync on open & every 60s
   useEffect(() => {
-    if (!apiKey.trim() || !githubToken.trim()) {
+    if (!githubToken.trim()) {
       setSyncState({ status: 'disabled', lastSyncedAt: null })
       return
     }
@@ -97,7 +96,7 @@ export function App() {
       triggerSync()
     }, 60_000)
     return () => window.clearInterval(timer)
-  }, [apiKey, githubToken, triggerSync])
+  }, [githubToken, triggerSync])
 
   const handleSaveApiKey = (newKey: string) => {
     saveGeminiApiKey(newKey)
@@ -269,7 +268,7 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-2">
-            {apiKey && githubToken && (
+            {githubToken && (
               <button
                 type="button"
                 onClick={triggerSync}
@@ -336,7 +335,7 @@ export function App() {
           <HistoryTab
             items={historyItems}
             isSyncing={syncState.status === 'syncing'}
-            canSync={Boolean(apiKey.trim() && githubToken.trim())}
+            canSync={Boolean(githubToken.trim())}
             onSyncNow={triggerSync}
             onOpenSettings={() => setActiveTab('settings')}
             onDeleteItem={handleDeleteHistoryItem}

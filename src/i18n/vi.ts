@@ -23,6 +23,8 @@ export const vi = {
     shareLinkNotice:
       'Trang chia sẻ share.gemini.google tải ảnh bằng JavaScript nội bộ của Google và chặn CORS với web tĩnh nên trình duyệt không thể tự rút ảnh ra. Bạn bấm "Mở trang chia sẻ" → chuột phải vào ảnh chọn "Sao chép hình ảnh" → quay lại đây nhấn Ctrl+V (không cần lưu về máy).',
     selectFiles: 'Chọn ảnh từ máy',
+    pasteClipboard: 'Dán ảnh (Clipboard)',
+    pasteEmptyError: 'Bộ nhớ tạm chưa có hình ảnh. Hãy nhấn giữ ảnh bên Gemini → chọn "Sao chép hình ảnh" rồi bấm lại nút này.',
     clearAll: 'Xóa danh sách',
     downloadAllZip: 'Tải tất cả (ZIP)',
     downloadPng: 'Tải PNG',

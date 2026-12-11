@@ -3,6 +3,7 @@ import JSZip from 'jszip'
 import {
   Archive,
   CheckCircle2,
+  ClipboardPaste,
   Crop,
   Download,
   ExternalLink,
@@ -274,6 +275,33 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
     )
   }
 
+  const handlePasteButton = async () => {
+    setDropError(null)
+    if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+      setDropError(vi.remove.pasteEmptyError)
+      return
+    }
+    try {
+      const clipboardItems = await navigator.clipboard.read()
+      const files: File[] = []
+      for (const item of clipboardItems) {
+        const imgType = item.types.find((t) => t.startsWith('image/'))
+        if (imgType) {
+          const blob = await item.getType(imgType)
+          const ext = imgType === 'image/jpeg' ? 'jpg' : imgType === 'image/webp' ? 'webp' : 'png'
+          files.push(new File([blob], `gemini-dan-${Date.now()}.${ext}`, { type: imgType }))
+        }
+      }
+      if (files.length === 0) {
+        setDropError(vi.remove.pasteEmptyError)
+        return
+      }
+      await enqueueFiles(files)
+    } catch {
+      setDropError(vi.remove.pasteEmptyError)
+    }
+  }
+
   const handleShareSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setDropError(null)
@@ -380,6 +408,14 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
             className="rounded-xl bg-[#0EA5E9] px-4 py-2 text-sm font-medium text-white hover:bg-[#0284C7] transition-colors"
           >
             {vi.remove.selectFiles}
+          </button>
+          <button
+            type="button"
+            onClick={handlePasteButton}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#252C3D] bg-[#0B0D12] px-4 py-2 text-sm font-medium text-slate-200 hover:border-[#38BDF8]/60 hover:text-white transition-colors"
+          >
+            <ClipboardPaste className="h-4 w-4 text-[#38BDF8]" />
+            {vi.remove.pasteClipboard}
           </button>
           <input
             ref={fileInputRef}

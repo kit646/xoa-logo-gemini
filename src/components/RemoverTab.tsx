@@ -1,0 +1,411 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import JSZip from 'jszip'
+import {
+  Archive,
+  CheckCircle2,
+  Download,
+  ImagePlus,
+  Loader2,
+  Trash2,
+  AlertTriangle,
+} from 'lucide-react'
+import type { DetectionResult } from '../core/watermark'
+import { processImageInWorker } from '../core/workerClient'
+import { vi } from '../i18n/vi'
+import { BeforeAfterCompare } from './BeforeAfterCompare'
+
+export interface ProcessedImageItem {
+  id: string
+  filename: string
+  width: number
+  height: number
+  originalUrl: string
+  cleanedUrl: string
+  rgba: Uint8ClampedArray
+  detection: DetectionResult
+  status: 'processing' | 'done' | 'error'
+}
+
+interface RemoverTabProps {
+  items: ProcessedImageItem[]
+  setItems: React.Dispatch<React.SetStateAction<ProcessedImageItem[]>>
+  onSaveCleanedToHistory: (item: {
+    id: string
+    filename: string
+    width: number
+    height: number
+    dataUrl: string
+  }) => void
+}
+
+async function decodeImageFile(file: File | Blob, filename: string): Promise<{
+  width: number
+  height: number
+  rgba: Uint8ClampedArray
+  originalUrl: string
+  filename: string
+}> {
+  const originalUrl = URL.createObjectURL(file)
+  const img = new Image()
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve()
+    img.onerror = () => reject(new Error('Không thể đọc tệp ảnh'))
+    img.src = originalUrl
+  })
+  const width = img.naturalWidth
+  const height = img.naturalHeight
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')!
+  ctx.drawImage(img, 0, 0)
+  const imageData = ctx.getImageData(0, 0, width, height)
+  return {
+    width,
+    height,
+    rgba: imageData.data,
+    originalUrl,
+    filename,
+  }
+}
+
+function rgbaToPngDataUrl(rgba: Uint8ClampedArray, width: number, height: number): string {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')!
+  const imgData = new ImageData(new Uint8ClampedArray(rgba), width, height)
+  ctx.putImageData(imgData, 0, 0)
+  return canvas.toDataURL('image/png')
+}
+
+export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverTabProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
+  const [isZipping, setIsZipping] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const activeItem = items.find((it) => it.id === selectedId) ?? items[0] ?? null
+
+  const enqueueFiles = useCallback(
+    async (fileList: File[]) => {
+      const valid = fileList.filter((f) =>
+        ['image/png', 'image/jpeg', 'image/webp'].includes(f.type) ||
+        /\.(png|jpe?g|webp)$/i.test(f.name),
+      )
+      if (valid.length === 0) return
+
+      for (const file of valid) {
+        const id = crypto.randomUUID()
+        const cleanName = file.name.replace(/\.[^.]+$/, '') + '-khong-logo.png'
+        try {
+          const decoded = await decodeImageFile(file, cleanName)
+          const placeholder: ProcessedImageItem = {
+            id,
+            filename: cleanName,
+            width: decoded.width,
+            height: decoded.height,
+            originalUrl: decoded.originalUrl,
+            cleanedUrl: decoded.originalUrl,
+            rgba: decoded.rgba,
+            detection: {
+              detected: false,
+              x: 0,
+              y: 0,
+              size: decoded.width > 1024 || decoded.height > 1024 ? 96 : 48,
+              ncc: 0,
+              nominalX: 0,
+              nominalY: 0,
+            },
+            status: 'processing',
+          }
+
+          setItems((prev) => [placeholder, ...prev])
+          setSelectedId(id)
+
+          const res = await processImageInWorker(decoded.rgba, decoded.width, decoded.height)
+          const cleanedUrl = rgbaToPngDataUrl(res.cleanedData, decoded.width, decoded.height)
+
+          setItems((prev) =>
+            prev.map((it) =>
+              it.id === id
+                ? {
+                    ...it,
+                    cleanedUrl,
+                    detection: res.detection,
+                    status: 'done',
+                  }
+                : it,
+            ),
+          )
+
+          if (res.detection.detected) {
+            onSaveCleanedToHistory({
+              id,
+              filename: cleanName,
+              width: decoded.width,
+              height: decoded.height,
+              dataUrl: cleanedUrl,
+            })
+          }
+        } catch {
+          setItems((prev) =>
+            prev.map((it) => (it.id === id ? { ...it, status: 'error' } : it)),
+          )
+        }
+      }
+    },
+    [onSaveCleanedToHistory, setItems],
+  )
+
+  // Global Ctrl+V paste support
+  useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      const clipboardItems = e.clipboardData?.items
+      if (!clipboardItems) return
+      const files: File[] = []
+      for (const item of clipboardItems) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile()
+          if (file) files.push(file)
+        }
+      }
+      if (files.length > 0) {
+        enqueueFiles(files)
+      }
+    }
+    window.addEventListener('paste', handlePaste)
+    return () => window.removeEventListener('paste', handlePaste)
+  }, [enqueueFiles])
+
+  const handleManualApply = async (id: string, x: number, y: number, force: boolean) => {
+    const target = items.find((it) => it.id === id)
+    if (!target) return
+    const res = await processImageInWorker(target.rgba, target.width, target.height, {
+      x,
+      y,
+      force,
+    })
+    const cleanedUrl = rgbaToPngDataUrl(res.cleanedData, target.width, target.height)
+    setItems((prev) =>
+      prev.map((it) =>
+        it.id === id
+          ? { ...it, cleanedUrl, detection: res.detection, status: 'done' }
+          : it,
+      ),
+    )
+    onSaveCleanedToHistory({
+      id,
+      filename: target.filename,
+      width: target.width,
+      height: target.height,
+      dataUrl: cleanedUrl,
+    })
+  }
+
+  const handleResetAuto = async (id: string) => {
+    const target = items.find((it) => it.id === id)
+    if (!target) return
+    const res = await processImageInWorker(target.rgba, target.width, target.height)
+    const cleanedUrl = rgbaToPngDataUrl(res.cleanedData, target.width, target.height)
+    setItems((prev) =>
+      prev.map((it) =>
+        it.id === id
+          ? { ...it, cleanedUrl, detection: res.detection, status: 'done' }
+          : it,
+      ),
+    )
+  }
+
+  const handleDownloadSingle = (item: ProcessedImageItem) => {
+    const a = document.createElement('a')
+    a.href = item.cleanedUrl
+    a.download = item.filename
+    a.click()
+  }
+
+  const handleDownloadAllZip = async () => {
+    if (items.length === 0) return
+    setIsZipping(true)
+    try {
+      const zip = new JSZip()
+      for (const item of items) {
+        const res = await fetch(item.cleanedUrl)
+        const blob = await res.blob()
+        zip.file(item.filename, blob)
+      }
+      const content = await zip.generateAsync({ type: 'blob' })
+      const url = URL.createObjectURL(content)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `xoa-logo-gemini-${Date.now()}.zip`
+      a.click()
+      URL.revokeObjectURL(url)
+    } finally {
+      setIsZipping(false)
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Dropzone */}
+      <div
+        onDragOver={(e) => {
+          e.preventDefault()
+          setIsDragging(true)
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setIsDragging(false)
+          enqueueFiles(Array.from(e.dataTransfer.files))
+        }}
+        className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-colors ${
+          isDragging
+            ? 'border-[#38BDF8] bg-[#38BDF8]/10'
+            : 'border-[#252C3D] bg-[#13161F]/70 hover:border-[#38BDF8]/60'
+        }`}
+      >
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-[#38BDF8]/15 text-[#38BDF8]">
+          <ImagePlus className="h-6 w-6" />
+        </div>
+        <h2 className="text-base font-semibold text-white">{vi.remove.dropTitle}</h2>
+        <p className="mt-1 max-w-xl text-xs text-slate-400">{vi.remove.dropHint}</p>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="rounded-xl bg-[#0EA5E9] px-4 py-2 text-sm font-medium text-white hover:bg-[#0284C7] transition-colors"
+          >
+            {vi.remove.selectFiles}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files) enqueueFiles(Array.from(e.target.files))
+              e.target.value = ''
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Action Bar & Queue */}
+      {items.length > 0 && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {items.map((item) => {
+                const isActive = activeItem?.id === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setSelectedId(item.id)}
+                    className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs transition-colors ${
+                      isActive
+                        ? 'border-[#38BDF8] bg-[#38BDF8]/15 text-white'
+                        : 'border-[#1E2433] bg-[#13161F] text-slate-300 hover:border-[#2E374D]'
+                    }`}
+                  >
+                    <img
+                      src={item.cleanedUrl}
+                      alt={item.filename}
+                      className="h-6 w-6 rounded object-cover"
+                    />
+                    <span className="max-w-[140px] truncate">{item.filename}</span>
+                    {item.status === 'processing' && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#38BDF8]" />
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {items.length > 1 && (
+                <button
+                  type="button"
+                  disabled={isZipping}
+                  onClick={handleDownloadAllZip}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                >
+                  <Archive className="h-4 w-4" />
+                  {isZipping ? vi.remove.zipping : vi.remove.downloadAllZip}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setItems([])
+                  setSelectedId(null)
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#252C3D] bg-[#13161F] px-3 py-2 text-xs text-slate-300 hover:text-rose-400"
+              >
+                <Trash2 className="h-4 w-4" />
+                {vi.remove.clearAll}
+              </button>
+            </div>
+          </div>
+
+          {/* Active Item Workspace */}
+          {activeItem && (
+            <div className="space-y-4 rounded-2xl border border-[#1E2433] bg-[#0F121A] p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  {activeItem.status === 'processing' ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#38BDF8]/15 px-3 py-1 text-xs font-medium text-[#38BDF8]">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      {vi.remove.processing}
+                    </span>
+                  ) : activeItem.detection.detected ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-400">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {vi.remove.detected}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-300">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      {vi.remove.notDetected}
+                    </span>
+                  )}
+                  <span className="font-mono text-xs text-slate-400">
+                    {activeItem.width}×{activeItem.height}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleDownloadSingle(activeItem)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7] transition-colors"
+                >
+                  <Download className="h-4 w-4" />
+                  {vi.remove.downloadPng}
+                </button>
+              </div>
+
+              <BeforeAfterCompare
+                originalUrl={activeItem.originalUrl}
+                cleanedUrl={activeItem.cleanedUrl}
+                width={activeItem.width}
+                height={activeItem.height}
+                detection={activeItem.detection}
+                onManualApply={(x, y, force) => handleManualApply(activeItem.id, x, y, force)}
+                onResetAuto={() => handleResetAuto(activeItem.id)}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {items.length === 0 && (
+        <div className="rounded-xl border border-[#1E2433] bg-[#13161F]/40 py-8 text-center text-sm text-slate-400">
+          {vi.remove.emptyState}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,241 @@
+import { useEffect, useState } from 'react'
+import { CheckCircle2, Eye, EyeOff, LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
+import { computeSyncId } from '../core/crypto'
+import { testGeminiConnection } from '../core/geminiService'
+import { GITHUB_DATA_OWNER, GITHUB_DATA_REPO, GitHubRemoteStore } from '../core/syncEngine'
+import { vi } from '../i18n/vi'
+
+interface SettingsTabProps {
+  apiKey: string
+  githubToken: string
+  syncState: {
+    status: 'idle' | 'syncing' | 'success' | 'error' | 'disabled'
+    lastSyncedAt: number | null
+    error?: string
+  }
+  onSaveCredentials: (apiKey: string, githubToken: string) => void
+  onSyncNow: () => void
+  onLogoutDevice: () => void
+}
+
+export function SettingsTab({
+  apiKey,
+  githubToken,
+  syncState,
+  onSaveCredentials,
+  onSyncNow,
+  onLogoutDevice,
+}: SettingsTabProps) {
+  const [keyInput, setKeyInput] = useState(apiKey)
+  const [tokenInput, setTokenInput] = useState(githubToken)
+  const [showKey, setShowKey] = useState(false)
+  const [showToken, setShowToken] = useState(false)
+  const [syncId, setSyncId] = useState('')
+  const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+  const [isTesting, setIsTesting] = useState(false)
+
+  useEffect(() => {
+    setKeyInput(apiKey)
+    setTokenInput(githubToken)
+  }, [apiKey, githubToken])
+
+  useEffect(() => {
+    if (!keyInput.trim()) {
+      setSyncId('')
+      return
+    }
+    computeSyncId(keyInput.trim()).then(setSyncId).catch(() => setSyncId(''))
+  }, [keyInput])
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault()
+    onSaveCredentials(keyInput, tokenInput)
+    setMessage({ type: 'ok', text: vi.settings.savedToast })
+  }
+
+  const handleTest = async () => {
+    setIsTesting(true)
+    setMessage(null)
+    try {
+      if (keyInput.trim()) {
+        await testGeminiConnection(keyInput.trim())
+      }
+      if (tokenInput.trim()) {
+        const store = new GitHubRemoteStore(tokenInput.trim())
+        await store.testRepoAccess()
+      }
+      if (!keyInput.trim() && !tokenInput.trim()) {
+        throw new Error('Vui lòng nhập ít nhất Gemini API key hoặc GitHub token để kiểm tra.')
+      }
+      setMessage({
+        type: 'ok',
+        text: keyInput.trim() && tokenInput.trim() ? vi.settings.connOk : vi.settings.connGithubOk,
+      })
+    } catch (err) {
+      setMessage({
+        type: 'err',
+        text: `${vi.settings.connError}: ${err instanceof Error ? err.message : String(err)}`,
+      })
+    } finally {
+      setIsTesting(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <form
+        onSubmit={handleSave}
+        className="space-y-6 rounded-2xl border border-[#1E2433] bg-[#13161F] p-5 sm:p-6"
+      >
+        <h2 className="text-base font-semibold text-white">{vi.settings.title}</h2>
+
+        {/* Gemini API Key */}
+        <div className="space-y-2">
+          <div className="text-sm font-medium text-slate-200">{vi.settings.geminiSection}</div>
+          <p className="text-xs text-slate-400">{vi.settings.geminiDesc}</p>
+          <div className="relative">
+            <input
+              type={showKey ? 'text' : 'password'}
+              value={keyInput}
+              onChange={(e) => setKeyInput(e.target.value)}
+              placeholder={vi.generate.apiKeyPlaceholder}
+              className="w-full rounded-xl border border-[#252C3D] bg-[#0B0D12] py-2.5 pr-10 pl-3.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-[#38BDF8] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowKey((v) => !v)}
+              className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-400 hover:text-white"
+              aria-label="Hiện/ẩn Gemini API key"
+            >
+              {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+          {syncId && (
+            <div className="flex items-center justify-between rounded-lg bg-[#0B0D12] px-3 py-1.5 text-[11px] text-slate-400">
+              <span>{vi.settings.syncIdPreview}:</span>
+              <span className="font-mono text-[#38BDF8]">{syncId.slice(0, 16)}…</span>
+            </div>
+          )}
+        </div>
+
+        {/* GitHub Token */}
+        <div className="space-y-2 border-t border-[#1E2433] pt-5">
+          <div className="text-sm font-medium text-slate-200">{vi.settings.githubSection}</div>
+          <p className="text-xs text-slate-400">{vi.settings.githubDesc}</p>
+          <div className="text-xs text-slate-400">
+            {vi.settings.repoLabel}:{' '}
+            <code className="rounded bg-[#0B0D12] px-1.5 py-0.5 text-slate-200">
+              {GITHUB_DATA_OWNER}/{GITHUB_DATA_REPO}
+            </code>
+          </div>
+          <div className="relative">
+            <input
+              type={showToken ? 'text' : 'password'}
+              value={tokenInput}
+              onChange={(e) => setTokenInput(e.target.value)}
+              placeholder={vi.settings.githubTokenPlaceholder}
+              className="w-full rounded-xl border border-[#252C3D] bg-[#0B0D12] py-2.5 pr-10 pl-3.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-[#38BDF8] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowToken((v) => !v)}
+              className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-400 hover:text-white"
+              aria-label="Hiện/ẩn GitHub token"
+            >
+              {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+
+        {message && (
+          <div
+            className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+              message.type === 'ok'
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+            }`}
+          >
+            {message.text}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="submit"
+            className="rounded-xl bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7] transition-colors"
+          >
+            {vi.settings.saveSettings}
+          </button>
+
+          <button
+            type="button"
+            disabled={isTesting}
+            onClick={handleTest}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#252C3D] bg-[#0B0D12] px-4 py-2 text-xs font-medium text-slate-200 hover:bg-[#1C212E] disabled:opacity-50"
+          >
+            <ShieldCheck className="h-4 w-4 text-[#38BDF8]" />
+            {isTesting ? vi.settings.testing : vi.settings.testConnection}
+          </button>
+        </div>
+      </form>
+
+      {/* Sync status & Logout */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#1E2433] bg-[#13161F] p-5">
+        <div className="space-y-1">
+          <div className="text-xs font-medium text-slate-400">{vi.settings.syncStatusLabel}</div>
+          <div className="flex items-center gap-2 text-sm text-white">
+            {syncState.status === 'success' && (
+              <>
+                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                <span>
+                  {vi.settings.syncSuccess}{' '}
+                  {syncState.lastSyncedAt
+                    ? new Date(syncState.lastSyncedAt).toLocaleTimeString('vi-VN')
+                    : ''}
+                </span>
+              </>
+            )}
+            {syncState.status === 'syncing' && <span>{vi.settings.syncInProgress}</span>}
+            {syncState.status === 'idle' && <span>{vi.settings.syncIdle}</span>}
+            {syncState.status === 'disabled' && (
+              <span className="text-slate-400">{vi.settings.syncDisabled}</span>
+            )}
+            {syncState.status === 'error' && (
+              <span className="text-rose-400">
+                {vi.settings.syncError}: {syncState.error}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!apiKey.trim() || !githubToken.trim() || syncState.status === 'syncing'}
+            onClick={onSyncNow}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#252C3D] px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-[#1C212E] disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${syncState.status === 'syncing' ? 'animate-spin' : ''}`}
+            />
+            {vi.history.syncNow}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onLogoutDevice()
+              setKeyInput('')
+              setTokenInput('')
+              setMessage({ type: 'ok', text: vi.settings.logoutConfirm })
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            {vi.settings.logoutDevice}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -140,8 +140,9 @@ export function App() {
       }
       await putLocalItem(record)
       await refreshLocalHistory()
+      triggerSync()
     },
-    [refreshLocalHistory],
+    [refreshLocalHistory, triggerSync],
   )
 
   const handleSaveGeneratedToHistory = useCallback(
@@ -160,8 +161,9 @@ export function App() {
       }
       await putLocalItem(record)
       await refreshLocalHistory()
+      triggerSync()
     },
-    [refreshLocalHistory],
+    [refreshLocalHistory, triggerSync],
   )
 
   const handleDeleteHistoryItem = async (id: string) => {
@@ -174,6 +176,7 @@ export function App() {
       updatedAt: Date.now(),
     })
     await refreshLocalHistory()
+    triggerSync()
   }
 
   const handleSendToRemover = async (dataUrl: string, filename: string) => {

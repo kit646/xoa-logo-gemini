@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { HistoryItem, SyncedSettings } from './db'
 import {
   ConflictError,
+  GitHubRemoteStore,
   runSync,
   type LocalAdapter,
   type RemoteFile,
@@ -151,5 +152,34 @@ describe('syncEngine', () => {
     await runSync('AIza-key-2', remote, machineOther)
 
     expect(machineOther.items.size).toBe(0)
+  })
+
+  it('fetches >1MB files via Git Blobs API when Contents API omits content', async () => {
+    const payload = 'encrypted-large-payload'
+    const base64Payload = btoa(payload)
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('/contents/')) {
+        return new Response(
+          JSON.stringify({ content: '', encoding: 'none', sha: 'blob-sha-123' }),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/git/blobs/blob-sha-123')) {
+        return new Response(
+          JSON.stringify({ content: base64Payload, encoding: 'base64' }),
+          { status: 200 },
+        )
+      }
+      return new Response('Not Found', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    try {
+      const store = new GitHubRemoteStore('fake-token')
+      const file = await store.getFile('data/abc/items/1.enc')
+      expect(file).toEqual({ content: payload, sha: 'blob-sha-123' })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

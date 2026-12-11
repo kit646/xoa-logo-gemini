@@ -84,11 +84,31 @@ export class GitHubRemoteStore implements RemoteStore {
     if (!res.ok) {
       throw new Error(`GitHub GET ${path} thất bại (${res.status})`)
     }
-    const json = (await res.json()) as { content?: string; sha: string }
-    if (!json.content) return null
-    const rawBytes = base64ToBytes(json.content)
-    const decoded = new TextDecoder().decode(rawBytes)
-    return { content: decoded, sha: json.sha }
+    const json = (await res.json()) as { content?: string; sha: string; encoding?: string }
+    if (json.content) {
+      const rawBytes = base64ToBytes(json.content)
+      const decoded = new TextDecoder().decode(rawBytes)
+      return { content: decoded, sha: json.sha }
+    }
+
+    // Files > 1MB have empty `content` in GitHub Contents API; fetch via Git Blobs API (up to 100MB).
+    if (json.sha) {
+      const blobRes = await fetch(
+        `https://api.github.com/repos/${this.owner}/${this.repo}/git/blobs/${json.sha}`,
+        { headers: this.headers() },
+      )
+      if (!blobRes.ok) {
+        throw new Error(`GitHub blob GET ${path} thất bại (${blobRes.status})`)
+      }
+      const blobJson = (await blobRes.json()) as { content?: string }
+      if (blobJson.content) {
+        const rawBytes = base64ToBytes(blobJson.content)
+        const decoded = new TextDecoder().decode(rawBytes)
+        return { content: decoded, sha: json.sha }
+      }
+    }
+
+    return null
   }
 
   async putFile(
@@ -257,17 +277,17 @@ export async function runSync(
       remoteManifest,
     )
 
-    // 1. Upload new/updated local item payloads first (immutable per id or updated)
+    // 1. Upload new/updated local item payloads first (skip if already present on remote)
     for (const item of itemsToUpload) {
       if (!item.dataUrl) continue
       const itemPath = `data/${syncId}/items/${item.id}.enc`
       const existing = await remoteStore.getFile(itemPath)
+      if (existing) continue
       const encryptedPayload = await encryptJson({ dataUrl: item.dataUrl }, aesKey)
       await remoteStore.putFile(
         itemPath,
         encryptedPayload,
         `sync item ${item.id}`,
-        existing?.sha,
       )
     }
 

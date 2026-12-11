@@ -28,12 +28,14 @@ function downsampleAlphaMap(src: Float32Array, srcSize: number, dstSize: number)
   return dst
 }
 
+export const ALPHA_MAP_64 = downsampleAlphaMap(ALPHA_MAP_96, 96, 64)
 export const ALPHA_MAP_36 = downsampleAlphaMap(ALPHA_MAP_96, 96, 36)
 
-export type AlphaSize = 96 | 48 | 36
+export type AlphaSize = 96 | 64 | 48 | 36
 
 export function getAlphaMapForSize(size: AlphaSize): Float32Array {
   if (size === 96) return ALPHA_MAP_96
+  if (size === 64) return ALPHA_MAP_64
   if (size === 48) return ALPHA_MAP_48
   return ALPHA_MAP_36
 }
@@ -224,6 +226,7 @@ export function detectWatermark(
   if (best.ncc < 0.72) {
     const candidates: Array<{ s: AlphaSize; map: Float32Array }> = [
       { s: effectiveSize, map: effectiveMap },
+      ...(width >= 64 && height >= 64 ? [{ s: 64 as const, map: ALPHA_MAP_64 }] : []),
       ...(effectiveSize !== 48 ? [{ s: 48 as const, map: ALPHA_MAP_48 }] : []),
       { s: 36 as const, map: ALPHA_MAP_36 },
       ...(effectiveSize !== 96 && width >= 96 && height >= 96
@@ -282,9 +285,57 @@ export function detectWatermark(
   }
 }
 
+function computeMeanLuminanceDiff(
+  rgba: Uint8ClampedArray,
+  width: number,
+  xStart: number,
+  yStart: number,
+  xEnd: number,
+  yEnd: number,
+  alphaMap: Float32Array,
+  size: AlphaSize,
+  k: number,
+): number {
+  let innerSum = 0
+  let innerCount = 0
+  let outerSum = 0
+  let outerCount = 0
+
+  for (let y = yStart; y < yEnd; y++) {
+    const dy = y - yStart
+    const aRow = dy * size
+    const imgRow = y * width
+    for (let x = xStart; x < xEnd; x++) {
+      const dx = x - xStart
+      const rawAlpha = alphaMap[aRow + dx]
+      const idx = (imgRow + x) * 4
+
+      if (rawAlpha <= 0.05) {
+        if (rawAlpha === 0) {
+          outerSum += (rgba[idx] + rgba[idx + 1] + rgba[idx + 2]) / 3
+          outerCount++
+        }
+        continue
+      }
+
+      const alpha = Math.min(rawAlpha * k, MAX_ALPHA)
+      const invAlpha = 1 - alpha
+      const r = clampByte((rgba[idx] - alpha * 255) / invAlpha)
+      const g = clampByte((rgba[idx + 1] - alpha * 255) / invAlpha)
+      const b = clampByte((rgba[idx + 2] - alpha * 255) / invAlpha)
+      innerSum += (r + g + b) / 3
+      innerCount++
+    }
+  }
+
+  if (innerCount === 0 || outerCount === 0) return 0
+  return innerSum / innerCount - outerSum / outerCount
+}
+
 /**
  * Remove watermark at (x0, y0) using reverse alpha blending:
  * C = (C' - alpha * 255) / (1 - alpha), with alpha clamped to <= 0.99.
+ * Automatically adapts alpha strength k if a bright ghost remains (e.g. mobile/compressed images).
  */
 export function removeWatermarkAt(
   rgba: Uint8ClampedArray,
@@ -302,6 +353,41 @@ export function removeWatermarkAt(
   const xEnd = Math.min(width, xStart + size)
   const yEnd = Math.min(height, yStart + size)
 
+  let k = 1.0
+  const baseDiff = computeMeanLuminanceDiff(
+    rgba,
+    width,
+    xStart,
+    yStart,
+    xEnd,
+    yEnd,
+    alphaMap,
+    size,
+    1.0,
+  )
+
+  if (baseDiff > 6) {
+    let lo = 1.0
+    let hi = 2.4
+    for (let iter = 0; iter < 8; iter++) {
+      const mid = (lo + hi) / 2
+      const diff = computeMeanLuminanceDiff(
+        rgba,
+        width,
+        xStart,
+        yStart,
+        xEnd,
+        yEnd,
+        alphaMap,
+        size,
+        mid,
+      )
+      if (diff > 0) lo = mid
+      else hi = mid
+    }
+    k = (lo + hi) / 2
+  }
+
   for (let y = yStart; y < yEnd; y++) {
     const dy = y - yStart
     const aRow = dy * size
@@ -311,7 +397,7 @@ export function removeWatermarkAt(
       const rawAlpha = alphaMap[aRow + dx]
       if (rawAlpha <= 0) continue
 
-      const alpha = Math.min(rawAlpha, MAX_ALPHA)
+      const alpha = Math.min(rawAlpha * k, MAX_ALPHA)
       const invAlpha = 1 - alpha
       const idx = (imgRow + x) * 4
 

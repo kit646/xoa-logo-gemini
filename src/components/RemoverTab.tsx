@@ -5,13 +5,16 @@ import {
   CheckCircle2,
   Crop,
   Download,
+  ExternalLink,
   ImagePlus,
+  Link2,
   Loader2,
   Trash2,
   AlertTriangle,
 } from 'lucide-react'
 import type { CropRect } from '../core/cropHelper'
 import { buildOutputFilename, encodeCanvasAsLosslessPng } from '../core/imageExport'
+import { parseShareInput } from '../core/shareLinkHelper'
 import type { DetectionResult } from '../core/watermark'
 import { extractDropSources } from '../core/dropHelper'
 import { processImageInWorker } from '../core/workerClient'
@@ -92,6 +95,8 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
   const [isZipping, setIsZipping] = useState(false)
   const [showCropEditor, setShowCropEditor] = useState(false)
   const [dropError, setDropError] = useState<string | null>(null)
+  const [shareInput, setShareInput] = useState('')
+  const [shareInfo, setShareInfo] = useState<{ shareUrl: string; message: string } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const activeItem = items.find((it) => it.id === selectedId) ?? items[0] ?? null
@@ -269,6 +274,45 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
     )
   }
 
+  const handleShareSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setDropError(null)
+    setShareInfo(null)
+    const parsed = parseShareInput(shareInput)
+    if (parsed.kind === 'empty') return
+
+    if (parsed.kind === 'gemini_share') {
+      setShareInfo({
+        shareUrl: parsed.shareUrl,
+        message: vi.remove.shareLinkNotice,
+      })
+      return
+    }
+
+    try {
+      const res = await fetch(parsed.url, {
+        mode: parsed.url.startsWith('data:') ? 'same-origin' : 'cors',
+      })
+      if (!res.ok) {
+        setDropError(vi.remove.corsBlockedError)
+        return
+      }
+      const blob = await res.blob()
+      if (!blob.type.startsWith('image/') && !parsed.url.startsWith('data:image/')) {
+        setDropError(vi.remove.corsBlockedError)
+        return
+      }
+      const ext = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png'
+      const file = new File([blob], `gemini-link-${Date.now()}.${ext}`, {
+        type: blob.type || 'image/png',
+      })
+      await enqueueFiles([file])
+      setShareInput('')
+    } catch {
+      setDropError(vi.remove.corsBlockedError)
+    }
+  }
+
   const handleDownloadSingle = (item: ProcessedImageItem) => {
     const a = document.createElement('a')
     a.href = item.croppedUrl ?? item.cleanedUrl
@@ -356,6 +400,50 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
           {dropError}
         </div>
       )}
+
+      {/* Share Link / Direct Image URL Input */}
+      <form
+        onSubmit={handleShareSubmit}
+        className="space-y-2.5 rounded-2xl border border-[#1E2433] bg-[#13161F]/70 p-4"
+      >
+        <label className="flex items-center gap-2 text-xs font-medium text-slate-200">
+          <Link2 className="h-4 w-4 text-[#38BDF8]" />
+          <span>{vi.remove.shareLinkLabel}</span>
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <input
+            type="text"
+            value={shareInput}
+            onChange={(e) => {
+              setShareInput(e.target.value)
+              setShareInfo(null)
+            }}
+            placeholder={vi.remove.shareLinkPlaceholder}
+            className="min-w-[220px] flex-1 rounded-xl border border-[#252C3D] bg-[#0B0D12] px-3.5 py-2 font-mono text-xs text-white placeholder:text-slate-500 focus:border-[#38BDF8] focus:outline-none"
+          />
+          <button
+            type="submit"
+            className="rounded-xl bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7] transition-colors"
+          >
+            {vi.remove.shareLinkSubmit}
+          </button>
+        </div>
+
+        {shareInfo && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-3.5 py-2.5 text-xs text-slate-200">
+            <span className="flex-1">{shareInfo.message}</span>
+            <a
+              href={shareInfo.shareUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-3 py-1.5 font-medium text-white hover:bg-[#0284C7]"
+            >
+              <span>{vi.remove.shareLinkOpen}</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        )}
+      </form>
 
       {/* Action Bar & Queue */}
       {items.length > 0 && (

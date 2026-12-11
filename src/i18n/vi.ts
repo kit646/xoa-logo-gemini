@@ -16,6 +16,12 @@ export const vi = {
     dropHint: 'Hỗ trợ nhiều ảnh PNG, JPG, WebP cùng lúc. Không có ảnh nào rời khỏi trình duyệt của bạn.',
     corsBlockedError:
       'Trình duyệt chặn đọc trực tiếp ảnh kéo từ tab khác do chính sách bảo mật CORS (hoặc ảnh yêu cầu đăng nhập). Mẹo nhanh không cần lưu về máy: Chuột phải vào ảnh bên Gemini → chọn "Sao chép hình ảnh" (Copy image) → quay lại đây nhấn Ctrl+V.',
+    shareLinkLabel: 'Hoặc nhập mã / đường liên kết chia sẻ Gemini (hoặc link ảnh trực tiếp)',
+    shareLinkPlaceholder: 'Ví dụ: share.gemini.google/oCsGNGvBdFst hoặc oCsGNGvBdFst',
+    shareLinkSubmit: 'Tải ảnh từ link',
+    shareLinkOpen: 'Mở trang chia sẻ',
+    shareLinkNotice:
+      'Trang chia sẻ share.gemini.google tải ảnh bằng JavaScript nội bộ của Google và chặn CORS với web tĩnh nên trình duyệt không thể tự rút ảnh ra. Bạn bấm "Mở trang chia sẻ" → chuột phải vào ảnh chọn "Sao chép hình ảnh" → quay lại đây nhấn Ctrl+V (không cần lưu về máy).',
     selectFiles: 'Chọn ảnh từ máy',
     clearAll: 'Xóa danh sách',
     downloadAllZip: 'Tải tất cả (ZIP)',

@@ -339,6 +339,9 @@ export function App() {
             items={historyItems}
             isSyncing={syncState.status === 'syncing'}
             canSync={Boolean(githubToken.trim())}
+            syncStatus={syncState.status}
+            lastSyncedAt={syncState.lastSyncedAt}
+            syncError={syncState.error}
             onSyncNow={triggerSync}
             onOpenSettings={() => setActiveTab('settings')}
             onDeleteItem={handleDeleteHistoryItem}

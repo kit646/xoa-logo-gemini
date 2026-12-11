@@ -7,6 +7,9 @@ interface HistoryTabProps {
   items: HistoryItem[]
   isSyncing: boolean
   canSync: boolean
+  syncStatus: 'idle' | 'syncing' | 'success' | 'error' | 'disabled'
+  lastSyncedAt: number | null
+  syncError?: string
   onSyncNow: () => void
   onOpenSettings: () => void
   onDeleteItem: (id: string) => void
@@ -17,6 +20,9 @@ export function HistoryTab({
   items,
   isSyncing,
   canSync,
+  syncStatus,
+  lastSyncedAt,
+  syncError,
   onSyncNow,
   onOpenSettings,
   onDeleteItem,
@@ -55,6 +61,18 @@ export function HistoryTab({
           {isSyncing ? vi.history.syncing : vi.history.syncNow}
         </button>
       </div>
+
+      {syncStatus === 'success' && lastSyncedAt && (
+        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-300">
+          {vi.settings.syncSuccess} {new Date(lastSyncedAt).toLocaleTimeString('vi-VN')}
+        </div>
+      )}
+
+      {syncStatus === 'error' && syncError && (
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+          {vi.settings.syncError}: {syncError}
+        </div>
+      )}
 
       {syncWarning && !canSync && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">

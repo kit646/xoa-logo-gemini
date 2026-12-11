@@ -84,6 +84,9 @@ export const vi = {
     subtitle: 'Lưu cục bộ trong IndexedDB (dùng được khi offline) và tự động đồng bộ mã hóa AES-GCM nếu đã cấu hình.',
     syncNow: 'Đồng bộ ngay',
     syncing: 'Đang đồng bộ...',
+    missingSyncCreds:
+      'Để đồng bộ, bạn cần nhập đủ cả Gemini API Key (hoặc mật khẩu đồng bộ chung) VÀ GitHub Token trong tab Cài đặt.',
+    goToSettings: 'Mở Cài đặt',
     filterAll: 'Tất cả',
     filterGenerated: 'Ảnh AI đã tạo',
     filterCleaned: 'Ảnh đã xóa logo',
@@ -96,8 +99,9 @@ export const vi = {
   },
   settings: {
     title: 'Cài đặt API & Đồng bộ đa thiết bị',
-    geminiSection: '1. Gemini API Key',
-    geminiDesc: 'Dùng để tạo ảnh AI và làm khóa gốc sinh mã hóa đồng bộ (Sync ID & AES-GCM). Chỉ lưu trong trình duyệt (localStorage).',
+    geminiSection: '1. Gemini API Key (hoặc Khóa mã hóa đồng bộ)',
+    geminiDesc:
+      'Dùng để tạo ảnh AI và làm khóa gốc sinh mã hóa đồng bộ (Sync ID & AES-GCM). Nếu chỉ dùng tính năng Xóa logo & Đồng bộ, bạn có thể nhập một mật khẩu bí mật giống nhau trên các máy. Chỉ lưu trong localStorage.',
     githubSection: '2. GitHub Token (Đồng bộ mã hóa)',
     githubDesc:
       'Tạo Fine-grained Personal Access Token chỉ có quyền Contents: Read and write trên repo riêng tư kit646/xoa-logo-gemini-data. Mọi dữ liệu được mã hóa AES-GCM bằng Web Crypto trước khi đẩy lên GitHub.',

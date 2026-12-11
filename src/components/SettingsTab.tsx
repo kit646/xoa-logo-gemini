@@ -285,8 +285,28 @@ export function SettingsTab({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            disabled={!apiKey.trim() || !githubToken.trim() || syncState.status === 'syncing'}
-            onClick={onSyncNow}
+            disabled={syncState.status === 'syncing'}
+            onClick={() => {
+              const k = keyInput.trim()
+              const t = tokenInput.trim()
+              if (!k || !t) {
+                setMessage({
+                  type: 'err',
+                  text: !k && !t
+                    ? 'Vui lòng nhập cả Khóa đồng bộ (Gemini API Key) và GitHub Token trước khi đồng bộ.'
+                    : !k
+                      ? 'Bạn mới nhập GitHub Token — vui lòng nhập thêm Gemini API Key (hoặc mật khẩu đồng bộ chung giữa các máy) vào mục 1.'
+                      : 'Vui lòng nhập thêm GitHub Token vào mục 2.',
+                })
+                return
+              }
+              setMessage(null)
+              if (k !== apiKey || t !== githubToken) {
+                onSaveCredentials(k, t)
+              } else {
+                onSyncNow()
+              }
+            }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#252C3D] px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-[#1C212E] disabled:opacity-50"
           >
             <RefreshCw

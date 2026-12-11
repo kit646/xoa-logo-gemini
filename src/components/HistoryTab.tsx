@@ -8,6 +8,7 @@ interface HistoryTabProps {
   isSyncing: boolean
   canSync: boolean
   onSyncNow: () => void
+  onOpenSettings: () => void
   onDeleteItem: (id: string) => void
   onSendToRemover: (dataUrl: string, filename: string) => void
 }
@@ -17,10 +18,12 @@ export function HistoryTab({
   isSyncing,
   canSync,
   onSyncNow,
+  onOpenSettings,
   onDeleteItem,
   onSendToRemover,
 }: HistoryTabProps) {
   const [filter, setFilter] = useState<'all' | 'generated' | 'cleaned'>('all')
+  const [syncWarning, setSyncWarning] = useState(false)
 
   const visibleItems = items
     .filter((it) => !it.deleted)
@@ -37,14 +40,34 @@ export function HistoryTab({
 
         <button
           type="button"
-          disabled={!canSync || isSyncing}
-          onClick={onSyncNow}
+          disabled={isSyncing}
+          onClick={() => {
+            if (!canSync) {
+              setSyncWarning(true)
+              return
+            }
+            setSyncWarning(false)
+            onSyncNow()
+          }}
           className="inline-flex items-center gap-2 rounded-xl bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7] disabled:opacity-50 transition-colors"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
           {isSyncing ? vi.history.syncing : vi.history.syncNow}
         </button>
       </div>
+
+      {syncWarning && !canSync && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          <span>{vi.history.missingSyncCreds}</span>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="rounded-lg bg-amber-500/20 px-3 py-1.5 font-medium text-amber-100 hover:bg-amber-500/30"
+          >
+            {vi.history.goToSettings}
+          </button>
+        </div>
+      )}
 
       {/* Filter pills */}
       <div className="flex flex-wrap gap-2">

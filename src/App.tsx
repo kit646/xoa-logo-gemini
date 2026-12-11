@@ -338,6 +338,7 @@ export function App() {
             isSyncing={syncState.status === 'syncing'}
             canSync={Boolean(apiKey.trim() && githubToken.trim())}
             onSyncNow={triggerSync}
+            onOpenSettings={() => setActiveTab('settings')}
             onDeleteItem={handleDeleteHistoryItem}
             onSendToRemover={handleSendToRemover}
           />

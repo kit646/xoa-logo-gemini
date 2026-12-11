@@ -7,12 +7,11 @@ import {
   type AspectRatioPreset,
   type CropRect,
 } from '../core/cropHelper'
-import { encodeCanvasWithInputQuality, type SupportedImageMime } from '../core/imageExport'
+import { encodeCanvasAsLosslessPng } from '../core/imageExport'
 import { vi } from '../i18n/vi'
 
 interface CropEditorProps {
   imageUrl: string
-  inputMime: SupportedImageMime
   imgWidth: number
   imgHeight: number
   initialCrop: CropRect | null
@@ -22,7 +21,6 @@ interface CropEditorProps {
 
 export function CropEditor({
   imageUrl,
-  inputMime,
   imgWidth,
   imgHeight,
   initialCrop,
@@ -100,7 +98,7 @@ export function CropEditor({
     canvas.height = rect.height
     const ctx = canvas.getContext('2d')!
     ctx.drawImage(img, rect.x, rect.y, rect.width, rect.height, 0, 0, rect.width, rect.height)
-    const croppedDataUrl = encodeCanvasWithInputQuality(canvas, inputMime)
+    const croppedDataUrl = encodeCanvasAsLosslessPng(canvas)
     onApplyCrop(rect, croppedDataUrl)
   }
 

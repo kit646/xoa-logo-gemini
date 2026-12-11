@@ -11,12 +11,7 @@ import {
   AlertTriangle,
 } from 'lucide-react'
 import type { CropRect } from '../core/cropHelper'
-import {
-  buildOutputFilename,
-  encodeCanvasWithInputQuality,
-  normalizeInputMime,
-  type SupportedImageMime,
-} from '../core/imageExport'
+import { buildOutputFilename, encodeCanvasAsLosslessPng } from '../core/imageExport'
 import type { DetectionResult } from '../core/watermark'
 import { extractDropSources } from '../core/dropHelper'
 import { processImageInWorker } from '../core/workerClient'
@@ -27,7 +22,6 @@ import { CropEditor } from './CropEditor'
 export interface ProcessedImageItem {
   id: string
   filename: string
-  inputMime: SupportedImageMime
   width: number
   height: number
   originalUrl: string
@@ -82,19 +76,14 @@ async function decodeImageFile(file: File | Blob, filename: string): Promise<{
   }
 }
 
-function rgbaToDataUrl(
-  rgba: Uint8ClampedArray,
-  width: number,
-  height: number,
-  mime: SupportedImageMime,
-): string {
+function rgbaToDataUrl(rgba: Uint8ClampedArray, width: number, height: number): string {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')!
   const imgData = new ImageData(new Uint8ClampedArray(rgba), width, height)
   ctx.putImageData(imgData, 0, 0)
-  return encodeCanvasWithInputQuality(canvas, mime)
+  return encodeCanvasAsLosslessPng(canvas)
 }
 
 export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverTabProps) {
@@ -119,15 +108,13 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
 
       for (const file of valid) {
         const id = crypto.randomUUID()
-        const inputMime = normalizeInputMime(file.type, file.name)
         const baseName = file.name || `gemini-${Date.now()}`
-        const cleanName = buildOutputFilename(baseName, inputMime)
+        const cleanName = buildOutputFilename(baseName)
         try {
           const decoded = await decodeImageFile(file, cleanName)
           const placeholder: ProcessedImageItem = {
             id,
             filename: cleanName,
-            inputMime,
             width: decoded.width,
             height: decoded.height,
             originalUrl: decoded.originalUrl,
@@ -149,7 +136,7 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
           setSelectedId(id)
 
           const res = await processImageInWorker(decoded.rgba, decoded.width, decoded.height)
-          const cleanedUrl = rgbaToDataUrl(res.cleanedData, decoded.width, decoded.height, inputMime)
+          const cleanedUrl = rgbaToDataUrl(res.cleanedData, decoded.width, decoded.height)
 
           setItems((prev) =>
             prev.map((it) =>
@@ -251,7 +238,7 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
       y,
       force,
     })
-    const cleanedUrl = rgbaToDataUrl(res.cleanedData, target.width, target.height, target.inputMime)
+    const cleanedUrl = rgbaToDataUrl(res.cleanedData, target.width, target.height)
     setItems((prev) =>
       prev.map((it) =>
         it.id === id
@@ -272,7 +259,7 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
     const target = items.find((it) => it.id === id)
     if (!target) return
     const res = await processImageInWorker(target.rgba, target.width, target.height)
-    const cleanedUrl = rgbaToDataUrl(res.cleanedData, target.width, target.height, target.inputMime)
+    const cleanedUrl = rgbaToDataUrl(res.cleanedData, target.width, target.height)
     setItems((prev) =>
       prev.map((it) =>
         it.id === id
@@ -486,7 +473,6 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
               {showCropEditor && activeItem.status === 'done' && (
                 <CropEditor
                   imageUrl={activeItem.cleanedUrl}
-                  inputMime={activeItem.inputMime}
                   imgWidth={activeItem.width}
                   imgHeight={activeItem.height}
                   initialCrop={activeItem.cropRect ?? null}

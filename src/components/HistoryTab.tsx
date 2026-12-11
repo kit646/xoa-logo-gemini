@@ -232,11 +232,17 @@ export function HistoryTab({
                   {item.dataUrl && (
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
+                        const res = await fetch(item.dataUrl!)
+                        const blob = await res.blob()
+                        const url = URL.createObjectURL(blob)
                         const a = document.createElement('a')
-                        a.href = item.dataUrl!
+                        a.href = url
                         a.download = item.filename
+                        document.body.appendChild(a)
                         a.click()
+                        a.remove()
+                        window.setTimeout(() => URL.revokeObjectURL(url), 5000)
                       }}
                       className="inline-flex items-center gap-1 rounded-lg border border-[#252C3D] px-2.5 py-1.5 text-xs text-slate-200 hover:bg-[#1C212E]"
                     >

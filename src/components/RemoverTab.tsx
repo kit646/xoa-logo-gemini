@@ -90,6 +90,19 @@ function rgbaToDataUrl(rgba: Uint8ClampedArray, width: number, height: number): 
   return encodeCanvasAsLosslessPng(canvas)
 }
 
+async function downloadUrlAsPngBlob(url: string, filename: string): Promise<void> {
+  const res = await fetch(url)
+  const blob = await res.blob()
+  const blobUrl = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = blobUrl
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 5000)
+}
+
 export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverTabProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [isDragging, setIsDragging] = useState(false)
@@ -297,6 +310,16 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
         return
       }
       await enqueueFiles(files)
+      // Warn if mobile clipboard gave a low-resolution preview (< 800px)
+      const firstUrl = URL.createObjectURL(files[0])
+      const probe = new Image()
+      probe.onload = () => {
+        if (Math.max(probe.naturalWidth, probe.naturalHeight) < 800) {
+          setDropError(vi.remove.lowResClipboardHint)
+        }
+        URL.revokeObjectURL(firstUrl)
+      }
+      probe.src = firstUrl
     } catch {
       setDropError(vi.remove.pasteEmptyError)
     }
@@ -342,10 +365,7 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
   }
 
   const handleDownloadSingle = (item: ProcessedImageItem) => {
-    const a = document.createElement('a')
-    a.href = item.croppedUrl ?? item.cleanedUrl
-    a.download = item.filename
-    a.click()
+    downloadUrlAsPngBlob(item.croppedUrl ?? item.cleanedUrl, item.filename)
   }
 
   const handleDownloadAllZip = async () => {

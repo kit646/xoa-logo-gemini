@@ -22,6 +22,7 @@ export interface ProcessResult {
 }
 
 export const NCC_THRESHOLD = 0.32
+export const FALLBACK_NCC_THRESHOLD = 0.62
 export const SEARCH_RADIUS = 12
 export const MAX_ALPHA = 0.99
 
@@ -108,8 +109,39 @@ export function computeNCC(
   return num / denom
 }
 
+function searchRegion(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  alphaMap: Float32Array,
+  size: 96 | 48,
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+  stride: number,
+): { ncc: number; x: number; y: number } {
+  let bestNcc = -1
+  let bestX = Math.max(0, Math.min(width - size, minX))
+  let bestY = Math.max(0, Math.min(height - size, minY))
+
+  for (let y = minY; y <= maxY; y += stride) {
+    for (let x = minX; x <= maxX; x += stride) {
+      const ncc = computeNCC(rgba, width, x, y, alphaMap, size)
+      if (ncc > bestNcc) {
+        bestNcc = ncc
+        bestX = x
+        bestY = y
+      }
+    }
+  }
+
+  return { ncc: bestNcc, x: bestX, y: bestY }
+}
+
 /**
- * Detect Gemini logo around the nominal bottom-right position (±SEARCH_RADIUS px).
+ * Detect Gemini logo around the nominal bottom-right position (±SEARCH_RADIUS px),
+ * with automatic fallback across the bottom-right corner and alternate logo scale for mobile/resized images.
  */
 export function detectWatermark(
   rgba: Uint8ClampedArray,
@@ -117,9 +149,9 @@ export function detectWatermark(
   height: number,
   searchRadius = SEARCH_RADIUS,
 ): DetectionResult {
-  const { size, nominalX, nominalY, alphaMap } = getNominalWatermarkGeometry(width, height)
+  const { size, nominalX, nominalY } = getNominalWatermarkGeometry(width, height)
 
-  if (width < size || height < size) {
+  if (width < 48 || height < 48) {
     return {
       detected: false,
       x: nominalX,
@@ -131,32 +163,86 @@ export function detectWatermark(
     }
   }
 
+  const effectiveSize: 96 | 48 = width >= size && height >= size ? size : 48
+  const effectiveMap = effectiveSize === 96 ? ALPHA_MAP_96 : ALPHA_MAP_48
+
   const minX = Math.max(0, nominalX - searchRadius)
-  const maxX = Math.min(width - size, nominalX + searchRadius)
+  const maxX = Math.min(width - effectiveSize, nominalX + searchRadius)
   const minY = Math.max(0, nominalY - searchRadius)
-  const maxY = Math.min(height - size, nominalY + searchRadius)
+  const maxY = Math.min(height - effectiveSize, nominalY + searchRadius)
 
-  let bestNcc = -1
-  let bestX = nominalX
-  let bestY = nominalY
+  let best = searchRegion(
+    rgba,
+    width,
+    height,
+    effectiveMap,
+    effectiveSize,
+    minX,
+    maxX,
+    minY,
+    maxY,
+    1,
+  )
+  let bestSize: 96 | 48 = effectiveSize
 
-  for (let y = minY; y <= maxY; y++) {
-    for (let x = minX; x <= maxX; x++) {
-      const ncc = computeNCC(rgba, width, x, y, alphaMap, size)
-      if (ncc > bestNcc) {
-        bestNcc = ncc
-        bestX = x
-        bestY = y
+  let usedFallback = false
+  // Fallback scan across bottom-right 220x220 with both 96px and 48px templates (handles mobile/resized images)
+  if (best.ncc < NCC_THRESHOLD) {
+    const candidates: Array<{ s: 96 | 48; map: Float32Array }> = [
+      { s: effectiveSize, map: effectiveMap },
+      ...(effectiveSize === 96
+        ? [{ s: 48 as const, map: ALPHA_MAP_48 }]
+        : width >= 96 && height >= 96
+          ? [{ s: 96 as const, map: ALPHA_MAP_96 }]
+          : []),
+    ]
+
+    for (const cand of candidates) {
+      if (width < cand.s || height < cand.s) continue
+      const rMinX = Math.max(0, width - 220 - cand.s)
+      const rMaxX = width - cand.s
+      const rMinY = Math.max(0, height - 220 - cand.s)
+      const rMaxY = height - cand.s
+
+      const coarse = searchRegion(
+        rgba,
+        width,
+        height,
+        cand.map,
+        cand.s,
+        rMinX,
+        rMaxX,
+        rMinY,
+        rMaxY,
+        2,
+      )
+      const fine = searchRegion(
+        rgba,
+        width,
+        height,
+        cand.map,
+        cand.s,
+        Math.max(0, coarse.x - 2),
+        Math.min(width - cand.s, coarse.x + 2),
+        Math.max(0, coarse.y - 2),
+        Math.min(height - cand.s, coarse.y + 2),
+        1,
+      )
+
+      if (fine.ncc > best.ncc && fine.ncc >= FALLBACK_NCC_THRESHOLD) {
+        best = fine
+        bestSize = cand.s
+        usedFallback = true
       }
     }
   }
 
   return {
-    detected: bestNcc >= NCC_THRESHOLD,
-    x: bestX,
-    y: bestY,
-    size,
-    ncc: bestNcc,
+    detected: usedFallback ? best.ncc >= FALLBACK_NCC_THRESHOLD : best.ncc >= NCC_THRESHOLD,
+    x: best.x,
+    y: best.y,
+    size: bestSize,
+    ncc: best.ncc,
     nominalX,
     nominalY,
   }

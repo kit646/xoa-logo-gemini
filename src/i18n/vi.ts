@@ -25,6 +25,8 @@ export const vi = {
     selectFiles: 'Chọn ảnh từ máy',
     pasteClipboard: 'Dán ảnh (Clipboard)',
     pasteEmptyError: 'Bộ nhớ tạm chưa có hình ảnh. Hãy nhấn giữ ảnh bên Gemini → chọn "Sao chép hình ảnh" rồi bấm lại nút này.',
+    lowResClipboardHint:
+      'Lưu ý: Điện thoại chỉ copy bản xem trước độ phân giải thấp. Để giữ ảnh gốc sắc nét 100%, hãy bấm nút Tải xuống trên Gemini rồi dùng "Chọn ảnh từ máy".',
     clearAll: 'Xóa danh sách',
     downloadAllZip: 'Tải tất cả (ZIP)',
     downloadPng: 'Tải PNG',

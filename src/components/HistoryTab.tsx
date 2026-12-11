@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Download, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Download, Eye, RefreshCw, Sparkles, Trash2, X } from 'lucide-react'
 import type { HistoryItem } from '../core/db'
 import { vi } from '../i18n/vi'
 
@@ -30,6 +30,16 @@ export function HistoryTab({
 }: HistoryTabProps) {
   const [filter, setFilter] = useState<'all' | 'generated' | 'cleaned'>('all')
   const [syncWarning, setSyncWarning] = useState(false)
+  const [previewItem, setPreviewItem] = useState<HistoryItem | null>(null)
+
+  useEffect(() => {
+    if (!previewItem) return
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewItem(null)
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [previewItem])
 
   const visibleItems = items
     .filter((it) => !it.deleted)
@@ -119,11 +129,21 @@ export function HistoryTab({
               className="flex flex-col overflow-hidden rounded-2xl border border-[#1E2433] bg-[#13161F]"
             >
               {item.dataUrl ? (
-                <img
-                  src={item.dataUrl}
-                  alt={item.filename}
-                  className="aspect-video w-full object-cover bg-[#0B0D12]"
-                />
+                <button
+                  type="button"
+                  onClick={() => setPreviewItem(item)}
+                  className="group relative aspect-video w-full overflow-hidden bg-[#0B0D12] text-left"
+                >
+                  <img
+                    src={item.dataUrl}
+                    alt={item.filename}
+                    className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                  />
+                  <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-lg bg-black/70 px-2 py-1 text-[11px] font-medium text-white opacity-90 backdrop-blur-sm transition-opacity group-hover:opacity-100">
+                    <Eye className="h-3 w-3 text-[#38BDF8]" />
+                    {vi.history.viewImage}
+                  </span>
+                </button>
               ) : (
                 <div className="flex aspect-video w-full items-center justify-center bg-[#0B0D12] text-xs text-slate-500">
                   {item.filename}
@@ -196,6 +216,82 @@ export function HistoryTab({
       ) : (
         <div className="rounded-xl border border-[#1E2433] bg-[#13161F]/40 py-10 text-center text-sm text-slate-400">
           {vi.history.empty}
+        </div>
+      )}
+
+      {/* Full-image Lightbox Preview */}
+      {previewItem && previewItem.dataUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          onClick={() => setPreviewItem(null)}
+        >
+          <div
+            className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#252C3D] bg-[#0F121A]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-[#1E2433] px-4 py-3">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-white">{previewItem.filename}</p>
+                <p className="font-mono text-[11px] text-slate-400">
+                  {previewItem.width}×{previewItem.height} •{' '}
+                  {new Date(previewItem.createdAt).toLocaleString('vi-VN')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewItem(null)}
+                aria-label={vi.history.closePreview}
+                className="rounded-lg border border-[#252C3D] p-1.5 text-slate-300 hover:bg-[#1C212E] hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="checkerboard-bg flex flex-1 items-center justify-center overflow-auto p-3">
+              <img
+                src={previewItem.dataUrl}
+                alt={previewItem.filename}
+                className="max-h-[68vh] w-auto max-w-full rounded-lg object-contain"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1E2433] px-4 py-3">
+              {previewItem.prompt ? (
+                <p className="line-clamp-2 flex-1 text-xs text-slate-300">{previewItem.prompt}</p>
+              ) : (
+                <span />
+              )}
+              <div className="flex flex-wrap gap-2">
+                {previewItem.kind === 'generated' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const url = previewItem.dataUrl!
+                      const name = previewItem.filename
+                      setPreviewItem(null)
+                      onSendToRemover(url, name)
+                    }}
+                    className="rounded-xl border border-[#252C3D] px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-[#1C212E]"
+                  >
+                    {vi.history.openInRemover}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const a = document.createElement('a')
+                    a.href = previewItem.dataUrl!
+                    a.download = previewItem.filename
+                    a.click()
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7]"
+                >
+                  <Download className="h-4 w-4" />
+                  {vi.history.download}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

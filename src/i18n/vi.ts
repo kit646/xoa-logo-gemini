@@ -100,6 +100,8 @@ export const vi = {
     deleteItem: 'Xóa',
     openInRemover: 'Đưa sang Xóa logo',
     download: 'Tải về',
+    viewImage: 'Xem ảnh',
+    closePreview: 'Đóng',
     typeGenerated: 'Tạo bởi AI',
     typeCleaned: 'Đã xóa logo',
   },

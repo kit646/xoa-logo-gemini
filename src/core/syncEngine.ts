@@ -43,6 +43,7 @@ export class ConflictError extends Error {
 
 export interface RemoteStore {
   getFile(path: string): Promise<RemoteFile | null>
+  getRawContent?(path: string): Promise<string | null>
   putFile(path: string, content: string, message: string, sha?: string): Promise<{ sha: string }>
 }
 
@@ -73,6 +74,25 @@ export class GitHubRemoteStore implements RemoteStore {
     if (!res.ok) {
       throw new Error(`GitHub API ${res.status}: ${await res.text()}`)
     }
+  }
+
+  async getRawContent(path: string): Promise<string | null> {
+    const res = await fetch(
+      `https://api.github.com/repos/${this.owner}/${this.repo}/contents/${path}?t=${Date.now()}`,
+      {
+        headers: {
+          Authorization: `Bearer ${this.token}`,
+          Accept: 'application/vnd.github.raw+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+      },
+    )
+    if (res.status === 404) return null
+    if (res.ok) {
+      return res.text()
+    }
+    const fallback = await this.getFile(path)
+    return fallback?.content ?? null
   }
 
   async getFile(path: string): Promise<RemoteFile | null> {
@@ -247,11 +267,28 @@ function toMeta(item: HistoryItem): ManifestItemMeta {
   }
 }
 
+async function runWithConcurrency<T>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) return
+  let index = 0
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (index < items.length) {
+      const current = items[index++]
+      await worker(current)
+    }
+  })
+  await Promise.all(runners)
+}
+
 export async function runSync(
   apiKey: string,
   remoteStore: RemoteStore,
   local: LocalAdapter,
   maxRetries = 4,
+  onProgress?: () => Promise<void> | void,
 ): Promise<{ syncedAt: number; itemCount: number }> {
   const [syncId, aesKey] = await Promise.all([
     computeSyncId(apiKey),
@@ -277,53 +314,55 @@ export async function runSync(
       remoteManifest,
     )
 
-    // 1. Upload new/updated local item payloads first (skip if already present on remote)
-    for (const item of itemsToUpload) {
-      if (!item.dataUrl) continue
+    // 1. Upload new/updated local item payloads in parallel (skip ConflictError if immutable item already exists)
+    await runWithConcurrency(itemsToUpload, 3, async (item) => {
+      if (!item.dataUrl) return
       const itemPath = `data/${syncId}/items/${item.id}.enc`
-      const existing = await remoteStore.getFile(itemPath)
-      if (existing) continue
       const encryptedPayload = await encryptJson({ dataUrl: item.dataUrl }, aesKey)
-      await remoteStore.putFile(
-        itemPath,
-        encryptedPayload,
-        `sync item ${item.id}`,
-      )
-    }
+      try {
+        await remoteStore.putFile(itemPath, encryptedPayload, `sync item ${item.id}`)
+      } catch (err) {
+        if (!(err instanceof ConflictError)) {
+          throw err
+        }
+      }
+    })
 
-    // 2. Download missing remote item payloads
+    // 2. Download missing remote item payloads in parallel & save progressively
     const localById = new Map(localItems.map((it) => [it.id, it]))
-    const updatedLocalItems: HistoryItem[] = []
 
-    for (const id of itemsToDownload) {
+    await runWithConcurrency(itemsToDownload, 4, async (id) => {
       const meta = mergedManifest.items[id]
-      if (!meta || meta.deleted) continue
+      if (!meta || meta.deleted) return
       const itemPath = `data/${syncId}/items/${id}.enc`
-      const itemFile = await remoteStore.getFile(itemPath)
+      const rawContent = remoteStore.getRawContent
+        ? await remoteStore.getRawContent(itemPath)
+        : (await remoteStore.getFile(itemPath))?.content ?? null
       let dataUrl: string | undefined
-      if (itemFile) {
-        const payload = await decryptJson<{ dataUrl: string }>(itemFile.content, aesKey)
+      if (rawContent) {
+        const payload = await decryptJson<{ dataUrl: string }>(rawContent, aesKey)
         dataUrl = payload.dataUrl
       }
-      updatedLocalItems.push({
-        ...meta,
-        dataUrl,
-      })
-    }
+      await local.putItems([{ ...meta, dataUrl }])
+      if (onProgress) {
+        await onProgress()
+      }
+    })
 
     // Also update local items whose metadata changed (e.g. tombstoned remotely)
+    const metaUpdates: HistoryItem[] = []
     for (const [id, meta] of Object.entries(mergedManifest.items)) {
       const existing = localById.get(id)
       if (existing && meta.updatedAt > existing.updatedAt) {
-        updatedLocalItems.push({
+        metaUpdates.push({
           ...meta,
           dataUrl: meta.deleted ? undefined : existing.dataUrl,
         })
       }
     }
 
-    if (updatedLocalItems.length > 0) {
-      await local.putItems(updatedLocalItems)
+    if (metaUpdates.length > 0) {
+      await local.putItems(metaUpdates)
     }
 
     if (mergedManifest.settings.updatedAt > localSettings.updatedAt) {

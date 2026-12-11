@@ -66,12 +66,18 @@ export function App() {
 
     try {
       const remote = new GitHubRemoteStore(token)
-      const res = await runSync(token, remote, {
-        getItems: getAllLocalItems,
-        putItems: putManyLocalItems,
-        getSettings: getLocalSettings,
-        putSettings: putLocalSettings,
-      })
+      const res = await runSync(
+        token,
+        remote,
+        {
+          getItems: getAllLocalItems,
+          putItems: putManyLocalItems,
+          getSettings: getLocalSettings,
+          putSettings: putLocalSettings,
+        },
+        4,
+        refreshLocalHistory,
+      )
       await refreshLocalHistory()
       setSyncState({ status: 'success', lastSyncedAt: res.syncedAt })
     } catch (err) {

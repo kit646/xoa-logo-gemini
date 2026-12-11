@@ -17,6 +17,11 @@ import {
   saveGithubToken,
 } from './core/storage'
 import { GitHubRemoteStore, runSync } from './core/syncEngine'
+import {
+  buildOutputFilename,
+  encodeCanvasWithInputQuality,
+  normalizeInputMime,
+} from './core/imageExport'
 import { processImageInWorker } from './core/workerClient'
 import { vi } from './i18n/vi'
 import { GeneratorTab, type GeneratedCard } from './components/GeneratorTab'
@@ -194,11 +199,14 @@ export function App() {
     const rgba = ctx.getImageData(0, 0, width, height).data
 
     const id = crypto.randomUUID()
-    const cleanName = filename.replace(/\.[^.]+$/, '') + '-khong-logo.png'
+    const mimeMatch = /^data:(image\/[a-zA-Z0-9.+-]+);/.exec(dataUrl)
+    const inputMime = normalizeInputMime(mimeMatch?.[1], filename)
+    const cleanName = buildOutputFilename(filename, inputMime)
 
     const placeholder: ProcessedImageItem = {
       id,
       filename: cleanName,
+      inputMime,
       width,
       height,
       originalUrl: dataUrl,
@@ -226,7 +234,7 @@ export function App() {
       0,
       0,
     )
-    const cleanedUrl = outCanvas.toDataURL('image/png')
+    const cleanedUrl = encodeCanvasWithInputQuality(outCanvas, inputMime)
 
     setRemoverItems((prev) =>
       prev.map((it) =>

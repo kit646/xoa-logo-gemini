@@ -19,7 +19,7 @@ export const vi = {
     selectFiles: 'Chọn ảnh từ máy',
     clearAll: 'Xóa danh sách',
     downloadAllZip: 'Tải tất cả (ZIP)',
-    downloadPng: 'Tải PNG',
+    downloadPng: 'Tải ảnh về',
     processing: 'Đang xử lý trong Web Worker...',
     detected: 'Đã phát hiện & xóa logo',
     notDetected: 'Không tìm thấy logo Gemini ở góc dưới phải',

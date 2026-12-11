@@ -36,6 +36,13 @@ export function CropEditor({
   const dragStateRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(
     null,
   )
+  const rafDragRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (rafDragRef.current !== null) cancelAnimationFrame(rafDragRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     setRect(initialCrop ?? { x: 0, y: 0, width: imgWidth, height: imgHeight })
@@ -152,7 +159,7 @@ export function CropEditor({
 
           {/* Bright cropped window */}
           <div
-            className="absolute cursor-move border-2 border-[#38BDF8] shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
+            className="gpu-drag absolute cursor-move border-2 border-[#38BDF8] bg-[#38BDF8]/10 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
             style={{
               left: `${leftPct}%`,
               top: `${topPct}%`,
@@ -172,20 +179,25 @@ export function CropEditor({
               const drag = dragStateRef.current
               const el = containerRef.current
               if (!drag || !el) return
-              const bounds = el.getBoundingClientRect()
-              const dxImg = ((e.clientX - drag.startX) / bounds.width) * imgWidth
-              const dyImg = ((e.clientY - drag.startY) / bounds.height) * imgHeight
-              setRect((prev) =>
-                clampCropRect(
-                  {
-                    ...prev,
-                    x: drag.origX + dxImg,
-                    y: drag.origY + dyImg,
-                  },
-                  imgWidth,
-                  imgHeight,
-                ),
-              )
+              const clientX = e.clientX
+              const clientY = e.clientY
+              if (rafDragRef.current !== null) cancelAnimationFrame(rafDragRef.current)
+              rafDragRef.current = requestAnimationFrame(() => {
+                const bounds = el.getBoundingClientRect()
+                const dxImg = ((clientX - drag.startX) / bounds.width) * imgWidth
+                const dyImg = ((clientY - drag.startY) / bounds.height) * imgHeight
+                setRect((prev) =>
+                  clampCropRect(
+                    {
+                      ...prev,
+                      x: drag.origX + dxImg,
+                      y: drag.origY + dyImg,
+                    },
+                    imgWidth,
+                    imgHeight,
+                  ),
+                )
+              })
             }}
             onPointerUp={() => {
               dragStateRef.current = null

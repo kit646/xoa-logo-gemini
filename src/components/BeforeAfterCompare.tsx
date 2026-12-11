@@ -22,12 +22,15 @@ export function BeforeAfterCompare({
   onManualApply,
   onResetAuto,
 }: BeforeAfterCompareProps) {
-  const [sliderPos, setSliderPos] = useState(50)
   const [showManual, setShowManual] = useState(false)
   const [manualX, setManualX] = useState(detection.x)
   const [manualY, setManualY] = useState(detection.y)
 
   const containerRef = useRef<HTMLDivElement>(null)
+  const overlayRef = useRef<HTMLDivElement>(null)
+  const handleRef = useRef<HTMLDivElement>(null)
+  const sliderPctRef = useRef(50)
+  const rafRef = useRef<number | null>(null)
   const loupeBeforeRef = useRef<HTMLCanvasElement>(null)
   const loupeAfterRef = useRef<HTMLCanvasElement>(null)
 
@@ -82,12 +85,29 @@ export function BeforeAfterCompare({
     }
   }, [originalUrl, cleanedUrl, detection.x, detection.y, detection.size, width, height])
 
+  const applySliderDom = (pct: number) => {
+    sliderPctRef.current = pct
+    if (overlayRef.current) {
+      overlayRef.current.style.clipPath = `inset(0 ${100 - pct}% 0 0)`
+    }
+    if (handleRef.current) {
+      handleRef.current.style.left = `${pct}%`
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+    }
+  }, [])
+
   const updateSliderFromPointer = (clientX: number) => {
     const el = containerRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
-    const pct = ((clientX - rect.left) / rect.width) * 100
-    setSliderPos(Math.max(0, Math.min(100, pct)))
+    const pct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100))
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+    rafRef.current = requestAnimationFrame(() => applySliderDom(pct))
   }
 
   return (
@@ -115,8 +135,9 @@ export function BeforeAfterCompare({
           />
 
           <div
-            className="absolute inset-0 overflow-hidden pointer-events-none"
-            style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
+            ref={overlayRef}
+            className="gpu-drag absolute inset-0 overflow-hidden pointer-events-none"
+            style={{ clipPath: `inset(0 ${100 - sliderPctRef.current}% 0 0)` }}
           >
             <img
               src={originalUrl}
@@ -135,8 +156,9 @@ export function BeforeAfterCompare({
 
           {/* Divider Handle */}
           <div
-            className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-[#38BDF8] shadow-[0_0_12px_rgba(56,189,248,0.8)]"
-            style={{ left: `${sliderPos}%` }}
+            ref={handleRef}
+            className="gpu-drag pointer-events-none absolute top-0 bottom-0 w-0.5 bg-[#38BDF8] shadow-[0_0_12px_rgba(56,189,248,0.8)]"
+            style={{ left: `${sliderPctRef.current}%` }}
           >
             <div className="absolute top-1/2 -left-4 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-[#38BDF8] bg-[#0B0D12] text-[#38BDF8] shadow-md">
               <Move className="h-4 w-4" />

@@ -31,6 +31,15 @@
   }
 }
 
+.gpu-drag {
+  will-change: transform;
+}
+
+.perf-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 300px 320px;
+}
+
 .checkerboard-bg {
   background-color: #10131c;
   background-image:

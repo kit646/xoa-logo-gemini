@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import gsap from 'gsap'
+import { useGSAP } from '@gsap/react'
 import { Eraser, History, RefreshCw, Settings, Sparkles, Wand2 } from 'lucide-react'
+
+gsap.registerPlugin(useGSAP)
 import {
   clearAllLocalData,
   getAllLocalItems,
@@ -44,6 +48,30 @@ export function App() {
   })
 
   const syncLockRef = useRef(false)
+  const mainRef = useRef<HTMLElement>(null)
+  const tabPanelRef = useRef<HTMLDivElement>(null)
+
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia()
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        if (tabPanelRef.current) {
+          gsap.fromTo(
+            tabPanelRef.current,
+            { autoAlpha: 0, y: 10 },
+            {
+              autoAlpha: 1,
+              y: 0,
+              duration: 0.24,
+              ease: 'power2.out',
+              clearProps: 'transform,opacity,visibility',
+            },
+          )
+        }
+      })
+    },
+    { dependencies: [activeTab], scope: mainRef },
+  )
 
   const refreshLocalHistory = useCallback(async () => {
     const all = await getAllLocalItems()
@@ -324,7 +352,8 @@ export function App() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+      <main ref={mainRef} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+        <div ref={tabPanelRef}>
         {activeTab === 'remove' && (
           <RemoverTab
             items={removerItems}
@@ -364,6 +393,7 @@ export function App() {
             onLogoutDevice={handleLogoutDevice}
           />
         )}
+        </div>
       </main>
 
       {/* Footer */}

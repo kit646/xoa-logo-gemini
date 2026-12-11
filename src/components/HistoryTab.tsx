@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import gsap from 'gsap'
+import { useGSAP } from '@gsap/react'
 import { Download, Eye, RefreshCw, Sparkles, Trash2, X } from 'lucide-react'
 import type { HistoryItem } from '../core/db'
 import { vi } from '../i18n/vi'
@@ -31,6 +33,54 @@ export function HistoryTab({
   const [filter, setFilter] = useState<'all' | 'generated' | 'cleaned'>('all')
   const [syncWarning, setSyncWarning] = useState(false)
   const [previewItem, setPreviewItem] = useState<HistoryItem | null>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const modalRef = useRef<HTMLDivElement>(null)
+
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia()
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        if (!gridRef.current) return
+        const cards = gridRef.current.querySelectorAll('.perf-card')
+        if (cards.length > 0) {
+          gsap.fromTo(
+            cards,
+            { autoAlpha: 0, y: 12 },
+            {
+              autoAlpha: 1,
+              y: 0,
+              duration: 0.28,
+              stagger: 0.035,
+              ease: 'power2.out',
+              clearProps: 'transform,opacity,visibility',
+            },
+          )
+        }
+      })
+    },
+    { dependencies: [filter, items.length], scope: gridRef },
+  )
+
+  useGSAP(
+    () => {
+      if (!previewItem || !modalRef.current) return
+      const mm = gsap.matchMedia()
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        gsap.fromTo(
+          modalRef.current,
+          { autoAlpha: 0, scale: 0.96 },
+          {
+            autoAlpha: 1,
+            scale: 1,
+            duration: 0.2,
+            ease: 'power3.out',
+            clearProps: 'transform,opacity,visibility',
+          },
+        )
+      })
+    },
+    { dependencies: [previewItem?.id] },
+  )
 
   useEffect(() => {
     if (!previewItem) return
@@ -122,11 +172,11 @@ export function HistoryTab({
       </div>
 
       {visibleItems.length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div ref={gridRef} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {visibleItems.map((item) => (
             <div
               key={item.id}
-              className="flex flex-col overflow-hidden rounded-2xl border border-[#1E2433] bg-[#13161F]"
+              className="perf-card flex flex-col overflow-hidden rounded-2xl border border-[#1E2433] bg-[#13161F]"
             >
               {item.dataUrl ? (
                 <button
@@ -137,6 +187,8 @@ export function HistoryTab({
                   <img
                     src={item.dataUrl}
                     alt={item.filename}
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                   />
                   <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-lg bg-black/70 px-2 py-1 text-[11px] font-medium text-white opacity-90 backdrop-blur-sm transition-opacity group-hover:opacity-100">
@@ -226,6 +278,7 @@ export function HistoryTab({
           onClick={() => setPreviewItem(null)}
         >
           <div
+            ref={modalRef}
             className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#252C3D] bg-[#0F121A]"
             onClick={(e) => e.stopPropagation()}
           >

@@ -343,7 +343,8 @@ export async function runSync(
         const payload = await decryptJson<{ dataUrl: string }>(rawContent, aesKey)
         dataUrl = payload.dataUrl
       }
-      await local.putItems([{ ...meta, dataUrl }])
+      const existingLocal = localById.get(id)
+      await local.putItems([{ ...meta, dataUrl: dataUrl ?? existingLocal?.dataUrl }])
       if (onProgress) {
         await onProgress()
       }

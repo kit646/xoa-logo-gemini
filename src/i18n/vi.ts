@@ -102,6 +102,7 @@ export const vi = {
     download: 'Tải về',
     viewImage: 'Xem ảnh',
     closePreview: 'Đóng',
+    pendingImage: 'Ảnh chưa tải xong hoặc đang chờ máy gốc đẩy lên — bấm Đồng bộ ngay để thử lại.',
     typeGenerated: 'Tạo bởi AI',
     typeCleaned: 'Đã xóa logo',
   },

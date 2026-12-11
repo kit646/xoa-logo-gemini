@@ -197,8 +197,9 @@ export function HistoryTab({
                   </span>
                 </button>
               ) : (
-                <div className="flex aspect-video w-full items-center justify-center bg-[#0B0D12] text-xs text-slate-500">
-                  {item.filename}
+                <div className="flex aspect-video w-full flex-col items-center justify-center gap-1.5 bg-[#0B0D12] px-4 text-center text-xs text-slate-400">
+                  <span className="font-mono text-[11px] text-slate-500">{item.filename}</span>
+                  <span className="text-[11px] text-amber-300/80">{vi.history.pendingImage}</span>
                 </div>
               )}
 

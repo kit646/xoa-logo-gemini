@@ -195,6 +195,75 @@ export function CropEditor({
 
       <p className="text-[11px] text-slate-400">{vi.remove.crop.dragHint}</p>
 
+      {/* Custom frame dimensions & position inputs */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <label className="flex flex-col gap-1 text-[11px] text-slate-400">
+          <span>{vi.remove.crop.customWidth}</span>
+          <input
+            type="number"
+            min={16}
+            max={imgWidth}
+            value={rect.width}
+            onChange={(e) => {
+              const nextW = Number(e.target.value)
+              if (!Number.isFinite(nextW)) return
+              setPreset('free')
+              setRect((prev) => clampCropRect({ ...prev, width: nextW }, imgWidth, imgHeight))
+            }}
+            className="rounded-lg border border-[#252C3D] bg-[#0B0D12] px-2.5 py-1.5 font-mono text-xs text-white focus:border-[#38BDF8] focus:outline-none"
+          />
+        </label>
+
+        <label className="flex flex-col gap-1 text-[11px] text-slate-400">
+          <span>{vi.remove.crop.customHeight}</span>
+          <input
+            type="number"
+            min={16}
+            max={imgHeight}
+            value={rect.height}
+            onChange={(e) => {
+              const nextH = Number(e.target.value)
+              if (!Number.isFinite(nextH)) return
+              setPreset('free')
+              setRect((prev) => clampCropRect({ ...prev, height: nextH }, imgWidth, imgHeight))
+            }}
+            className="rounded-lg border border-[#252C3D] bg-[#0B0D12] px-2.5 py-1.5 font-mono text-xs text-white focus:border-[#38BDF8] focus:outline-none"
+          />
+        </label>
+
+        <label className="flex flex-col gap-1 text-[11px] text-slate-400">
+          <span>{vi.remove.crop.posX}</span>
+          <input
+            type="number"
+            min={0}
+            max={Math.max(0, imgWidth - rect.width)}
+            value={rect.x}
+            onChange={(e) => {
+              const nextX = Number(e.target.value)
+              if (!Number.isFinite(nextX)) return
+              setRect((prev) => clampCropRect({ ...prev, x: nextX }, imgWidth, imgHeight))
+            }}
+            className="rounded-lg border border-[#252C3D] bg-[#0B0D12] px-2.5 py-1.5 font-mono text-xs text-white focus:border-[#38BDF8] focus:outline-none"
+          />
+        </label>
+
+        <label className="flex flex-col gap-1 text-[11px] text-slate-400">
+          <span>{vi.remove.crop.posY}</span>
+          <input
+            type="number"
+            min={0}
+            max={Math.max(0, imgHeight - rect.height)}
+            value={rect.y}
+            onChange={(e) => {
+              const nextY = Number(e.target.value)
+              if (!Number.isFinite(nextY)) return
+              setRect((prev) => clampCropRect({ ...prev, y: nextY }, imgWidth, imgHeight))
+            }}
+            className="rounded-lg border border-[#252C3D] bg-[#0B0D12] px-2.5 py-1.5 font-mono text-xs text-white focus:border-[#38BDF8] focus:outline-none"
+          />
+        </label>
+      </div>
+
       {/* Scale & numeric controls */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1E2433] pt-3">
         <label className="flex items-center gap-3 text-xs text-slate-300">

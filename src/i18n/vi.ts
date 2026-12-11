@@ -46,6 +46,10 @@ export const vi = {
       resetBtn: 'Khôi phục đầy đủ',
       appliedBadge: 'Đã cắt khung hình',
       dragHint: 'Kéo vùng sáng trên ảnh để di chuyển khung hình.',
+      customWidth: 'Rộng (px)',
+      customHeight: 'Cao (px)',
+      posX: 'X (px)',
+      posY: 'Y (px)',
     },
   },
   generate: {
@@ -116,5 +120,17 @@ export const vi = {
     logoutDevice: 'Đăng xuất máy này',
     logoutConfirm: 'Đã xóa toàn bộ API key, GitHub token và dữ liệu cục bộ trên máy này.',
     syncIdPreview: 'Sync ID (ẩn danh SHA-256)',
+    tokenGuide: {
+      toggle: 'Xem hướng dẫn lấy GitHub Token từng bước',
+      openGithubLink: 'Mở trang tạo Fine-grained Token trên GitHub',
+      copyRepo: 'Sao chép tên repo',
+      copiedRepo: 'Đã sao chép!',
+      steps: [
+        'Mở trang GitHub Fine-grained tokens (link bên trên), đăng nhập tài khoản kit646 và bấm "Generate new token".',
+        'Đặt tên token (ví dụ: xoa-logo-gemini-sync) và chọn thời hạn sử dụng (Expiration).',
+        'Tại mục Repository access, chọn "Only select repositories" rồi chọn đúng repo kit646/xoa-logo-gemini-data.',
+        'Mở mục Permissions → Repository permissions, đặt "Contents" thành "Read and write" (giữ nguyên No access cho các quyền khác), rồi bấm "Generate token" và dán mã github_pat_... vào ô trên.',
+      ],
+    },
   },
 } as const

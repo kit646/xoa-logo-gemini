@@ -1,5 +1,18 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, Eye, EyeOff, LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
+import {
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  HelpCircle,
+  LogOut,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react'
 import { computeSyncId } from '../core/crypto'
 import { testGeminiConnection } from '../core/geminiService'
 import { GITHUB_DATA_OWNER, GITHUB_DATA_REPO, GitHubRemoteStore } from '../core/syncEngine'
@@ -30,6 +43,8 @@ export function SettingsTab({
   const [tokenInput, setTokenInput] = useState(githubToken)
   const [showKey, setShowKey] = useState(false)
   const [showToken, setShowToken] = useState(false)
+  const [showTokenGuide, setShowTokenGuide] = useState(false)
+  const [copiedRepo, setCopiedRepo] = useState(false)
   const [syncId, setSyncId] = useState('')
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
   const [isTesting, setIsTesting] = useState(false)
@@ -122,11 +137,34 @@ export function SettingsTab({
         <div className="space-y-2 border-t border-[#1E2433] pt-5">
           <div className="text-sm font-medium text-slate-200">{vi.settings.githubSection}</div>
           <p className="text-xs text-slate-400">{vi.settings.githubDesc}</p>
-          <div className="text-xs text-slate-400">
-            {vi.settings.repoLabel}:{' '}
-            <code className="rounded bg-[#0B0D12] px-1.5 py-0.5 text-slate-200">
-              {GITHUB_DATA_OWNER}/{GITHUB_DATA_REPO}
-            </code>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+            <div>
+              {vi.settings.repoLabel}:{' '}
+              <code className="rounded bg-[#0B0D12] px-1.5 py-0.5 text-slate-200">
+                {GITHUB_DATA_OWNER}/{GITHUB_DATA_REPO}
+              </code>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(`${GITHUB_DATA_OWNER}/${GITHUB_DATA_REPO}`)
+                setCopiedRepo(true)
+                window.setTimeout(() => setCopiedRepo(false), 2000)
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#252C3D] bg-[#0B0D12] px-2 py-1 text-[11px] text-slate-300 hover:text-white"
+            >
+              {copiedRepo ? (
+                <>
+                  <Check className="h-3 w-3 text-emerald-400" />
+                  <span className="text-emerald-400">{vi.settings.tokenGuide.copiedRepo}</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  <span>{vi.settings.tokenGuide.copyRepo}</span>
+                </>
+              )}
+            </button>
           </div>
           <div className="relative">
             <input
@@ -144,6 +182,42 @@ export function SettingsTab({
             >
               {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
+          </div>
+
+          {/* Step-by-step GitHub Token Guide */}
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => setShowTokenGuide((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#38BDF8] hover:underline"
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+              <span>{vi.settings.tokenGuide.toggle}</span>
+              {showTokenGuide ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+
+            {showTokenGuide && (
+              <div className="mt-2.5 space-y-2.5 rounded-xl border border-[#252C3D] bg-[#0B0D12] p-3.5 text-xs text-slate-300">
+                <a
+                  href="https://github.com/settings/tokens?type=beta"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 font-medium text-[#38BDF8] hover:underline"
+                >
+                  <span>{vi.settings.tokenGuide.openGithubLink}</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+                <ol className="list-decimal space-y-1.5 pl-4 text-xs text-slate-300">
+                  {vi.settings.tokenGuide.steps.map((step, i) => (
+                    <li key={i}>{step}</li>
+                  ))}
+                </ol>
+              </div>
+            )}
           </div>
         </div>
 

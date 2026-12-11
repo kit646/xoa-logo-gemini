@@ -1,6 +1,25 @@
 import { GoogleGenAI } from '@google/genai'
 import { vi } from '../i18n/vi'
 
+export const IMAGE_MODELS = [
+  {
+    id: 'gemini-3-pro-image',
+    label: 'Nano Banana Pro (Gemini 3 Pro Image) — Chất lượng cao',
+  },
+  {
+    id: 'gemini-nano-banana-2.1',
+    label: 'Nano Banana 2.1 — Hiệu suất cao',
+  },
+  {
+    id: 'gemini-3.1-flash-lite-image',
+    label: 'Nano Banana 2 Lite — Siêu nhanh',
+  },
+] as const
+
+export type ImageModelId = (typeof IMAGE_MODELS)[number]['id']
+
+export const DEFAULT_IMAGE_MODEL: ImageModelId = 'gemini-3-pro-image'
+
 export interface GeneratedImageResult {
   base64: string
   mimeType: string
@@ -54,6 +73,7 @@ export function mapGeminiErrorToVietnamese(err: unknown): string {
 export async function generateImageWithGemini(
   apiKey: string,
   prompt: string,
+  model: ImageModelId = DEFAULT_IMAGE_MODEL,
 ): Promise<GeneratedImageResult> {
   if (!apiKey.trim()) {
     throw new Error(vi.generate.errors.missingKey)
@@ -65,7 +85,7 @@ export async function generateImageWithGemini(
   try {
     const ai = new GoogleGenAI({ apiKey: apiKey.trim() })
     const interaction = await ai.interactions.create({
-      model: 'gemini-nano-banana-2.1',
+      model,
       input: prompt.trim(),
     })
 
@@ -99,7 +119,7 @@ export async function testGeminiConnection(apiKey: string): Promise<void> {
   }
   try {
     const ai = new GoogleGenAI({ apiKey: apiKey.trim() })
-    await ai.models.get({ model: 'gemini-nano-banana-2.1' })
+    await ai.models.get({ model: DEFAULT_IMAGE_MODEL })
   } catch (err) {
     throw new Error(mapGeminiErrorToVietnamese(err))
   }

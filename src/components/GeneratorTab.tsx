@@ -1,6 +1,11 @@
 import { useState } from 'react'
 import { Download, ExternalLink, KeyRound, Loader2, Sparkles, Trash2, Wand2 } from 'lucide-react'
-import { generateImageWithGemini } from '../core/geminiService'
+import {
+  DEFAULT_IMAGE_MODEL,
+  generateImageWithGemini,
+  IMAGE_MODELS,
+  type ImageModelId,
+} from '../core/geminiService'
 import { vi } from '../i18n/vi'
 
 export interface GeneratedCard {
@@ -26,6 +31,7 @@ export function GeneratorTab({
   onSaveGeneratedToHistory,
 }: GeneratorTabProps) {
   const [keyDraft, setKeyDraft] = useState(apiKey)
+  const [model, setModel] = useState<ImageModelId>(DEFAULT_IMAGE_MODEL)
   const [prompt, setPrompt] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -45,7 +51,7 @@ export function GeneratorTab({
 
     setIsGenerating(true)
     try {
-      const res = await generateImageWithGemini(apiKey, prompt)
+      const res = await generateImageWithGemini(apiKey, prompt, model)
       const card: GeneratedCard = {
         id: crypto.randomUUID(),
         prompt: prompt.trim(),
@@ -122,6 +128,21 @@ export function GeneratorTab({
         <div className="flex items-center gap-2 text-sm font-semibold text-white">
           <Sparkles className="h-4 w-4 text-[#38BDF8]" />
           <span>{vi.generate.title}</span>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs text-slate-300">{vi.generate.modelLabel}</label>
+          <select
+            value={model}
+            onChange={(e) => setModel(e.target.value as ImageModelId)}
+            className="w-full rounded-xl border border-[#252C3D] bg-[#0B0D12] px-3.5 py-2.5 text-xs text-white focus:border-[#38BDF8] focus:outline-none"
+          >
+            {IMAGE_MODELS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div>

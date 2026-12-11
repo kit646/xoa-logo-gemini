@@ -36,7 +36,8 @@ export const vi = {
     zipping: 'Đang nén ZIP...',
   },
   generate: {
-    title: 'Tạo ảnh AI với Gemini Nano Banana 2.1',
+    title: 'Tạo ảnh AI với Gemini Nano Banana',
+    modelLabel: 'Mô hình AI',
     noKeyWarning: 'Bạn chưa nhập Gemini API key. Hãy vào mục Cài đặt hoặc nhập key bên dưới để tạo ảnh.',
     apiKeyLabel: 'Gemini API Key',
     apiKeyPlaceholder: 'Dán API key của bạn (AIza...)',
@@ -46,7 +47,7 @@ export const vi = {
     promptLabel: 'Mô tả ảnh muốn tạo (Prompt)',
     promptPlaceholder: 'Ví dụ: Một chú mèo phi hành gia đang uống trà sữa trên sao Hỏa, ánh sáng điện ảnh...',
     generateBtn: 'Tạo ảnh ngay',
-    generating: 'Đang tạo ảnh với gemini-nano-banana-2.1...',
+    generating: 'Đang tạo ảnh...',
     sendToRemove: 'Chuyển sang Xóa logo',
     download: 'Tải xuống',
     emptyResults: 'Ảnh bạn tạo sẽ xuất hiện tại đây.',

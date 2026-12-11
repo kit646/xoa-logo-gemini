@@ -13,7 +13,7 @@ Trang web trực tuyến: https://kit646.github.io/xoa-logo-gemini/
   - Thanh trượt so sánh **Trước / Sau**, **kính lúp 4x** soi vùng logo và tùy chọn chỉnh tay tọa độ nếu cần.
   - Tải từng ảnh dạng PNG hoặc **Tải tất cả dạng ZIP**.
 - **Tạo ảnh AI**:
-  - Gọi trực tiếp Gemini API (`ai.interactions.create` với model `gemini-nano-banana-2.1`).
+  - Gọi trực tiếp Gemini API (`ai.interactions.create`), mặc định `gemini-3-pro-image` (Nano Banana Pro — Gemini 3) và hỗ trợ chọn `gemini-nano-banana-2.1` (Nano Banana 2.1) hoặc `gemini-3.1-flash-lite-image` (Nano Banana 2 Lite).
   - Hỗ trợ tải ảnh xuống hoặc bấm **Chuyển sang Xóa logo** ngay lập tức.
 - **Lịch sử & Đồng bộ mã hóa đa thiết bị**:
   - Lưu cục bộ bằng **IndexedDB** (dùng được khi offline).

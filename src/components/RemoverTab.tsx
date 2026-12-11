@@ -10,6 +10,7 @@ import {
   AlertTriangle,
 } from 'lucide-react'
 import type { DetectionResult } from '../core/watermark'
+import { extractDropSources } from '../core/dropHelper'
 import { processImageInWorker } from '../core/workerClient'
 import { vi } from '../i18n/vi'
 import { BeforeAfterCompare } from './BeforeAfterCompare'
@@ -83,6 +84,7 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [isZipping, setIsZipping] = useState(false)
+  const [dropError, setDropError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const activeItem = items.find((it) => it.id === selectedId) ?? items[0] ?? null
@@ -91,13 +93,16 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
     async (fileList: File[]) => {
       const valid = fileList.filter((f) =>
         ['image/png', 'image/jpeg', 'image/webp'].includes(f.type) ||
-        /\.(png|jpe?g|webp)$/i.test(f.name),
+        /\.(png|jpe?g|webp)$/i.test(f.name) ||
+        f.type === '',
       )
       if (valid.length === 0) return
+      setDropError(null)
 
       for (const file of valid) {
         const id = crypto.randomUUID()
-        const cleanName = file.name.replace(/\.[^.]+$/, '') + '-khong-logo.png'
+        const baseName = file.name || `gemini-${Date.now()}.png`
+        const cleanName = baseName.replace(/\.[^.]+$/, '') + '-khong-logo.png'
         try {
           const decoded = await decodeImageFile(file, cleanName)
           const placeholder: ProcessedImageItem = {
@@ -156,6 +161,46 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
       }
     },
     [onSaveCleanedToHistory, setItems],
+  )
+
+  const handleDropDataTransfer = useCallback(
+    async (dt: DataTransfer) => {
+      setDropError(null)
+      const { files, urls } = extractDropSources(dt)
+      if (files.length > 0) {
+        await enqueueFiles(files)
+        return
+      }
+      if (urls.length === 0) return
+
+      const fetchedFiles: File[] = []
+      let hadCorsFailure = false
+
+      for (const url of urls) {
+        try {
+          const res = await fetch(url, { mode: url.startsWith('data:') ? 'same-origin' : 'cors' })
+          if (!res.ok) {
+            hadCorsFailure = true
+            continue
+          }
+          const blob = await res.blob()
+          if (!blob.type.startsWith('image/') && !url.startsWith('data:image/')) {
+            continue
+          }
+          const ext = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png'
+          fetchedFiles.push(new File([blob], `gemini-keo-tha-${Date.now()}.${ext}`, { type: blob.type || 'image/png' }))
+        } catch {
+          hadCorsFailure = true
+        }
+      }
+
+      if (fetchedFiles.length > 0) {
+        await enqueueFiles(fetchedFiles)
+      } else if (hadCorsFailure) {
+        setDropError(vi.remove.corsBlockedError)
+      }
+    },
+    [enqueueFiles],
   )
 
   // Global Ctrl+V paste support
@@ -247,19 +292,25 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
   }
 
   return (
-    <div className="space-y-6">
+    <div
+      className="space-y-6"
+      onDragOver={(e) => {
+        e.preventDefault()
+        setIsDragging(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          setIsDragging(false)
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        setIsDragging(false)
+        handleDropDataTransfer(e.dataTransfer)
+      }}
+    >
       {/* Dropzone */}
       <div
-        onDragOver={(e) => {
-          e.preventDefault()
-          setIsDragging(true)
-        }}
-        onDragLeave={() => setIsDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault()
-          setIsDragging(false)
-          enqueueFiles(Array.from(e.dataTransfer.files))
-        }}
         className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-colors ${
           isDragging
             ? 'border-[#38BDF8] bg-[#38BDF8]/10'
@@ -292,6 +343,12 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
           />
         </div>
       </div>
+
+      {dropError && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          {dropError}
+        </div>
+      )}
 
       {/* Action Bar & Queue */}
       {items.length > 0 && (

@@ -12,8 +12,10 @@ export const vi = {
     settings: 'Cài đặt',
   },
   remove: {
-    dropTitle: 'Kéo thả ảnh vào đây, chọn tệp hoặc dán (Ctrl+V)',
+    dropTitle: 'Kéo thả ảnh (từ máy hoặc từ tab Gemini), chọn tệp hoặc dán (Ctrl+V)',
     dropHint: 'Hỗ trợ nhiều ảnh PNG, JPG, WebP cùng lúc. Không có ảnh nào rời khỏi trình duyệt của bạn.',
+    corsBlockedError:
+      'Trình duyệt chặn đọc trực tiếp ảnh kéo từ tab khác do chính sách bảo mật CORS (hoặc ảnh yêu cầu đăng nhập). Mẹo nhanh không cần lưu về máy: Chuột phải vào ảnh bên Gemini → chọn "Sao chép hình ảnh" (Copy image) → quay lại đây nhấn Ctrl+V.',
     selectFiles: 'Chọn ảnh từ máy',
     clearAll: 'Xóa danh sách',
     downloadAllZip: 'Tải tất cả (ZIP)',

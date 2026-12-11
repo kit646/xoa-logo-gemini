@@ -4,6 +4,40 @@ import alphaMap48Raw from '../assets/alphaMap48.json'
 export const ALPHA_MAP_96 = new Float32Array(alphaMap96Raw)
 export const ALPHA_MAP_48 = new Float32Array(alphaMap48Raw)
 
+function downsampleAlphaMap(src: Float32Array, srcSize: number, dstSize: number): Float32Array {
+  const dst = new Float32Array(dstSize * dstSize)
+  const scale = srcSize / dstSize
+  for (let y = 0; y < dstSize; y++) {
+    const sy0 = Math.floor(y * scale)
+    const sy1 = Math.min(srcSize, Math.ceil((y + 1) * scale))
+    for (let x = 0; x < dstSize; x++) {
+      const sx0 = Math.floor(x * scale)
+      const sx1 = Math.min(srcSize, Math.ceil((x + 1) * scale))
+      let sum = 0
+      let count = 0
+      for (let sy = sy0; sy < sy1; sy++) {
+        for (let sx = sx0; sx < sx1; sx++) {
+          sum += src[sy * srcSize + sx]
+          count++
+        }
+      }
+      const val = count > 0 ? sum / count : 0
+      dst[y * dstSize + x] = val < 0.02 ? 0 : val
+    }
+  }
+  return dst
+}
+
+export const ALPHA_MAP_36 = downsampleAlphaMap(ALPHA_MAP_96, 96, 36)
+
+export type AlphaSize = 96 | 48 | 36
+
+export function getAlphaMapForSize(size: AlphaSize): Float32Array {
+  if (size === 96) return ALPHA_MAP_96
+  if (size === 48) return ALPHA_MAP_48
+  return ALPHA_MAP_36
+}
+
 export interface DetectionResult {
   detected: boolean
   x: number
@@ -114,7 +148,7 @@ function searchRegion(
   width: number,
   height: number,
   alphaMap: Float32Array,
-  size: 96 | 48,
+  size: AlphaSize,
   minX: number,
   maxX: number,
   minY: number,
@@ -163,8 +197,8 @@ export function detectWatermark(
     }
   }
 
-  const effectiveSize: 96 | 48 = width >= size && height >= size ? size : 48
-  const effectiveMap = effectiveSize === 96 ? ALPHA_MAP_96 : ALPHA_MAP_48
+  const effectiveSize: AlphaSize = width >= size && height >= size ? size : 48
+  const effectiveMap = getAlphaMapForSize(effectiveSize)
 
   const minX = Math.max(0, nominalX - searchRadius)
   const maxX = Math.min(width - effectiveSize, nominalX + searchRadius)
@@ -183,18 +217,18 @@ export function detectWatermark(
     maxY,
     1,
   )
-  let bestSize: 96 | 48 = effectiveSize
+  let bestSize: AlphaSize = effectiveSize
 
   let usedFallback = false
-  // Fallback scan across bottom-right 220x220 with both 96px and 48px templates (handles mobile/resized images)
-  if (best.ncc < NCC_THRESHOLD) {
-    const candidates: Array<{ s: 96 | 48; map: Float32Array }> = [
+  // Fallback scan across bottom-right 220x220 with 96px, 48px, and 36px templates (handles mobile/resized previews)
+  if (best.ncc < 0.72) {
+    const candidates: Array<{ s: AlphaSize; map: Float32Array }> = [
       { s: effectiveSize, map: effectiveMap },
-      ...(effectiveSize === 96
-        ? [{ s: 48 as const, map: ALPHA_MAP_48 }]
-        : width >= 96 && height >= 96
-          ? [{ s: 96 as const, map: ALPHA_MAP_96 }]
-          : []),
+      ...(effectiveSize !== 48 ? [{ s: 48 as const, map: ALPHA_MAP_48 }] : []),
+      { s: 36 as const, map: ALPHA_MAP_36 },
+      ...(effectiveSize !== 96 && width >= 96 && height >= 96
+        ? [{ s: 96 as const, map: ALPHA_MAP_96 }]
+        : []),
     ]
 
     for (const cand of candidates) {
@@ -258,10 +292,10 @@ export function removeWatermarkAt(
   height: number,
   x0: number,
   y0: number,
-  size: 96 | 48,
+  size: AlphaSize,
 ): Uint8ClampedArray {
   const output = new Uint8ClampedArray(rgba)
-  const alphaMap = size === 96 ? ALPHA_MAP_96 : ALPHA_MAP_48
+  const alphaMap = getAlphaMapForSize(size)
 
   const xStart = Math.max(0, Math.round(x0))
   const yStart = Math.max(0, Math.round(y0))
@@ -299,10 +333,10 @@ export function applyWatermarkAt(
   height: number,
   x0: number,
   y0: number,
-  size: 96 | 48,
+  size: AlphaSize,
 ): Uint8ClampedArray {
   const output = new Uint8ClampedArray(rgba)
-  const alphaMap = size === 96 ? ALPHA_MAP_96 : ALPHA_MAP_48
+  const alphaMap = getAlphaMapForSize(size)
 
   for (let dy = 0; dy < size; dy++) {
     const y = y0 + dy
@@ -354,7 +388,7 @@ export function processImageBuffer(
 
   const detection = detectWatermark(rgba, width, height)
   const cleanedData = detection.detected
-    ? removeWatermarkAt(rgba, width, height, detection.x, detection.y, detection.size as 96 | 48)
+    ? removeWatermarkAt(rgba, width, height, detection.x, detection.y, detection.size as AlphaSize)
     : new Uint8ClampedArray(rgba)
 
   return { width, height, detection, cleanedData }

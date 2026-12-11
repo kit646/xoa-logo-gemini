@@ -137,6 +137,21 @@ describe('watermark engine', () => {
     expect(computePSNR(original, result.cleanedData)).toBeGreaterThan(45)
   })
 
+  it('detects and removes 36x36 downscaled logo on 1024x576 mobile preview with PSNR > 45dB', () => {
+    const width = 1024
+    const height = 576
+    const original = makeTexturedRgba(width, height)
+    const targetX = width - 45 - 18
+    const targetY = height - 45 - 18
+
+    const watermarked = applyWatermarkAt(original, width, height, targetX, targetY, 36)
+    const result = processImageBuffer(watermarked, width, height)
+
+    expect(result.detection.detected).toBe(true)
+    expect(result.detection.size).toBe(36)
+    expect(computePSNR(original, result.cleanedData)).toBeGreaterThan(45)
+  })
+
   it('reports no logo on clean image without watermark', () => {
     const width = 1200
     const height = 900

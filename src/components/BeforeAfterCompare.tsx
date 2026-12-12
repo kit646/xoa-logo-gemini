@@ -9,7 +9,13 @@ interface BeforeAfterCompareProps {
   width: number
   height: number
   detection: DetectionResult
-  onManualApply: (x: number, y: number, force: boolean, strength?: number) => void
+  onManualApply: (
+    x: number,
+    y: number,
+    force: boolean,
+    strength?: number,
+    forceInpaint?: boolean,
+  ) => void
   onResetAuto: () => void
 }
 
@@ -272,9 +278,9 @@ export function BeforeAfterCompare({
                 <input
                   type="range"
                   min={1.0}
-                  max={2.6}
+                  max={4.0}
                   step={0.1}
-                  value={strength === 'auto' ? 1.5 : strength}
+                  value={strength === 'auto' ? 1.8 : strength}
                   onChange={(e) => {
                     const val = Number(e.target.value)
                     setStrength(val)
@@ -295,6 +301,14 @@ export function BeforeAfterCompare({
                 className="rounded-lg bg-[#0EA5E9] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0284C7] transition-colors"
               >
                 {vi.remove.forceApply}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onManualApply(manualX, manualY, true, undefined, true)}
+                className="rounded-lg border border-[#38BDF8]/50 bg-[#38BDF8]/15 px-3 py-1.5 text-xs font-medium text-[#38BDF8] hover:bg-[#38BDF8]/25 transition-colors"
+              >
+                {vi.remove.forceInpaint}
               </button>
             </div>
           </div>

@@ -355,27 +355,53 @@ function inpaintStarFromRing(
   alphaMap: Float32Array,
   size: AlphaSize,
 ): void {
-  const fg: Array<{ x: number; y: number; a: number }> = []
+  const cx = (xStart + xEnd) / 2
+  const cy = (yStart + yEnd) / 2
+  const outerMinDist2 = (size * 0.38) * (size * 0.38)
+
+  // Dilate foreground mask by 4px so tips, glow, and JPEG/WebP halo are all covered
+  const boxW = xEnd - xStart
+  const boxH = yEnd - yStart
+  const isFg = new Uint8Array(boxW * boxH)
+  for (let dy = 0; dy < boxH; dy++) {
+    for (let dx = 0; dx < boxW; dx++) {
+      if (alphaMap[dy * size + dx] <= 0.015) continue
+      for (let oy = -4; oy <= 4; oy++) {
+        const ny = dy + oy
+        if (ny < 0 || ny >= boxH) continue
+        for (let ox = -4; ox <= 4; ox++) {
+          const nx = dx + ox
+          if (nx < 0 || nx >= boxW) continue
+          if (ox * ox + oy * oy <= 18) {
+            isFg[ny * boxW + nx] = 1
+          }
+        }
+      }
+    }
+  }
+
+  const fg: Array<{ x: number; y: number }> = []
   const bg: Array<{ x: number; y: number; r: number; g: number; b: number }> = []
 
   for (let y = yStart; y < yEnd; y++) {
     const dy = y - yStart
-    const aRow = dy * size
     const imgRow = y * width
     for (let x = xStart; x < xEnd; x++) {
       const dx = x - xStart
-      const a = alphaMap[aRow + dx]
       const idx = (imgRow + x) * 4
-      if (a > 0.03) {
-        fg.push({ x, y, a })
+      if (isFg[dy * boxW + dx]) {
+        fg.push({ x, y })
       } else {
-        bg.push({
-          x,
-          y,
-          r: output[idx],
-          g: output[idx + 1],
-          b: output[idx + 2],
-        })
+        const dist2 = (x - cx) * (x - cx) + (y - cy) * (y - cy)
+        if (dist2 >= outerMinDist2) {
+          bg.push({
+            x,
+            y,
+            r: output[idx],
+            g: output[idx + 1],
+            b: output[idx + 2],
+          })
+        }
       }
     }
   }
@@ -389,7 +415,7 @@ function inpaintStarFromRing(
     let bSum = 0
     for (const q of bg) {
       const d2 = (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y)
-      if (d2 > 900) continue // only use nearby ring pixels within 30px
+      if (d2 > 1600) continue
       const w = 1 / (d2 * d2 + 1)
       wSum += w
       rSum += q.r * w
@@ -398,11 +424,9 @@ function inpaintStarFromRing(
     }
     if (wSum > 0) {
       const idx = (p.y * width + p.x) * 4
-      // Smoothly blend based on alpha presence
-      const blend = Math.min(1, p.a * 4.5)
-      output[idx] = clampByte(output[idx] * (1 - blend) + (rSum / wSum) * blend)
-      output[idx + 1] = clampByte(output[idx + 1] * (1 - blend) + (gSum / wSum) * blend)
-      output[idx + 2] = clampByte(output[idx + 2] * (1 - blend) + (bSum / wSum) * blend)
+      output[idx] = clampByte(rSum / wSum)
+      output[idx + 1] = clampByte(gSum / wSum)
+      output[idx + 2] = clampByte(bSum / wSum)
     }
   }
 }
@@ -421,6 +445,7 @@ export function removeWatermarkAt(
   y0: number,
   size: AlphaSize,
   strengthOverride?: number,
+  forceInpaint?: boolean,
 ): Uint8ClampedArray {
   const output = new Uint8ClampedArray(rgba)
   const alphaMap = getAlphaMapForSize(size)
@@ -444,10 +469,10 @@ export function removeWatermarkAt(
       1.0,
     )
 
-    if (baseDiff > 2.5) {
+    if (baseDiff > 2.0) {
       let lo = 1.0
-      let hi = 2.6
-      for (let iter = 0; iter < 10; iter++) {
+      let hi = 3.5
+      for (let iter = 0; iter < 12; iter++) {
         const mid = (lo + hi) / 2
         const diff = computeMeanLuminanceDiff(
           rgba,
@@ -486,9 +511,11 @@ export function removeWatermarkAt(
     }
   }
 
-  // If a visible bright/dark residual still remains (common on mobile-resized/compressed images),
-  // reconstruct the star region cleanly from the surrounding ring.
-  if (strengthOverride === undefined) {
+  // If a visible residual still remains (common on mobile-resized/compressed images),
+  // or when forceInpaint is enabled, reconstruct the star region cleanly from the outer ring.
+  if (forceInpaint) {
+    inpaintStarFromRing(output, width, xStart, yStart, xEnd, yEnd, alphaMap, size)
+  } else if (strengthOverride === undefined) {
     const postDiff = computeMeanLuminanceDiff(
       output,
       width,
@@ -500,7 +527,7 @@ export function removeWatermarkAt(
       size,
       0,
     )
-    if (Math.abs(postDiff) > 5) {
+    if (Math.abs(postDiff) > 2.5) {
       inpaintStarFromRing(output, width, xStart, yStart, xEnd, yEnd, alphaMap, size)
     }
   }
@@ -589,7 +616,7 @@ export function processImageBuffer(
   rgba: Uint8ClampedArray,
   width: number,
   height: number,
-  manualOverride?: { x: number; y: number; force?: boolean; strength?: number },
+  manualOverride?: { x: number; y: number; force?: boolean; strength?: number; forceInpaint?: boolean },
 ): ProcessResult {
   if (manualOverride) {
     const { size, nominalX, nominalY, alphaMap } = getNominalWatermarkGeometry(width, height)
@@ -604,6 +631,7 @@ export function processImageBuffer(
           manualOverride.y,
           size,
           manualOverride.strength,
+          manualOverride.forceInpaint,
         )
       : new Uint8ClampedArray(rgba)
 

@@ -255,6 +255,7 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
     y: number,
     force: boolean,
     strength?: number,
+    forceInpaint?: boolean,
   ) => {
     const target = items.find((it) => it.id === id)
     if (!target) return
@@ -263,6 +264,7 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
       y,
       force,
       strength,
+      forceInpaint,
     })
     const cleanedUrl = rgbaToDataUrl(res.cleanedData, target.width, target.height)
     setItems((prev) =>
@@ -666,8 +668,8 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
                 width={activeItem.width}
                 height={activeItem.height}
                 detection={activeItem.detection}
-                onManualApply={(x, y, force, strength) =>
-                  handleManualApply(activeItem.id, x, y, force, strength)
+                onManualApply={(x, y, force, strength, forceInpaint) =>
+                  handleManualApply(activeItem.id, x, y, force, strength, forceInpaint)
                 }
                 onResetAuto={() => handleResetAuto(activeItem.id)}
               />

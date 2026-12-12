@@ -33,7 +33,7 @@ export async function processImageInWorker(
   rgba: Uint8ClampedArray,
   width: number,
   height: number,
-  manualOverride?: { x: number; y: number; force?: boolean; strength?: number },
+  manualOverride?: { x: number; y: number; force?: boolean; strength?: number; forceInpaint?: boolean },
 ): Promise<{ detection: DetectionResult; cleanedData: Uint8ClampedArray }> {
   const id = crypto.randomUUID()
   const copy = new Uint8ClampedArray(rgba)

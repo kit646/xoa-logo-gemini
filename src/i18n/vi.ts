@@ -40,6 +40,7 @@ export const vi = {
     resetPos: 'Về vị trí tự động',
     strengthLabel: 'Cường độ xóa',
     strengthAuto: 'Tự động',
+    forceInpaint: 'Xóa triệt để (Phủ nền)',
     compareBefore: 'Trước',
     compareAfter: 'Sau',
     loupeTitle: 'Kính lúp vùng logo (4x)',

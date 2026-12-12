@@ -543,8 +543,10 @@ export function removeWatermarkAt(
 
   // If a visible residual still remains (common on mobile-resized/compressed images),
   // or when forceInpaint is enabled, reconstruct the star region cleanly from the outer ring.
+  let didInpaint = false
   if (forceInpaint) {
     inpaintStarFromRing(output, width, xStart, yStart, xEnd, yEnd, alphaMap, size)
+    didInpaint = true
   } else if (strengthOverride === undefined) {
     const postDiff = computeMeanLuminanceDiff(
       output,
@@ -559,10 +561,15 @@ export function removeWatermarkAt(
     )
     if (Math.abs(postDiff) > 2.5) {
       inpaintStarFromRing(output, width, xStart, yStart, xEnd, yEnd, alphaMap, size)
+      didInpaint = true
     }
   }
 
-  // Soften 1-2px contour seam caused by JPEG/WebP compression or sub-pixel shifts when zoomed in.
+  if (didInpaint) {
+    return output
+  }
+
+  // Soften 1-2px contour seam and prevent dark rim overshoot caused by JPEG/WebP compression.
   // Average ONLY from non-contour neighbors so a dark 1px etched outline never reinforces itself.
   const boxW = xEnd - xStart
   const boxH = yEnd - yStart
@@ -572,17 +579,17 @@ export function removeWatermarkAt(
     for (let dx = 1; dx < boxW - 1; dx++) {
       const a = alphaMap[aRow + dx]
       const hasStarNeighbor =
-        alphaMap[(dy - 1) * size + dx] > 0.08 ||
-        alphaMap[(dy + 1) * size + dx] > 0.08 ||
-        alphaMap[dy * size + (dx - 1)] > 0.08 ||
-        alphaMap[dy * size + (dx + 1)] > 0.08
+        alphaMap[(dy - 1) * size + dx] > 0.05 ||
+        alphaMap[(dy + 1) * size + dx] > 0.05 ||
+        alphaMap[dy * size + (dx - 1)] > 0.05 ||
+        alphaMap[dy * size + (dx + 1)] > 0.05
       const hasOuterNeighbor =
         alphaMap[(dy - 1) * size + dx] === 0 ||
         alphaMap[(dy + 1) * size + dx] === 0 ||
         alphaMap[dy * size + (dx - 1)] === 0 ||
         alphaMap[dy * size + (dx + 1)] === 0
 
-      if ((a === 0 && hasStarNeighbor) || (a > 0 && a < 0.25 && hasOuterNeighbor)) {
+      if ((a === 0 && hasStarNeighbor) || (a > 0 && a < 0.32 && hasOuterNeighbor)) {
         contourMask[dy * boxW + dx] = 1
       }
     }
@@ -600,17 +607,28 @@ export function removeWatermarkAt(
       for (let c = 0; c < 3; c++) {
         let sum = 0
         let count = 0
-        for (let oy = -1; oy <= 1; oy++) {
-          for (let ox = -1; ox <= 1; ox++) {
-            if (ox === 0 && oy === 0) continue
-            if (contourMask[(dy + oy) * boxW + (dx + ox)]) continue
-            sum += snapshot[((y + oy) * width + (x + ox)) * 4 + c]
+        for (let oy = -2; oy <= 2; oy++) {
+          const ny = y + oy
+          const ndy = dy + oy
+          if (ny < yStart || ny >= yEnd) continue
+          for (let ox = -2; ox <= 2; ox++) {
+            const nx = x + ox
+            const ndx = dx + ox
+            if (nx < xStart || nx >= xEnd) continue
+            if (contourMask[ndy * boxW + ndx]) continue
+            sum += snapshot[(ny * width + nx) * 4 + c]
             count++
           }
         }
         if (count > 0) {
           const cleanAvg = sum / count
-          output[idx + c] = clampByte(snapshot[idx + c] * 0.2 + cleanAvg * 0.8)
+          const cur = snapshot[idx + c]
+          // If the rim was over-subtracted darker than surrounding clean pixels, replace with cleanAvg
+          if (cur < cleanAvg - 4) {
+            output[idx + c] = clampByte(cleanAvg)
+          } else {
+            output[idx + c] = clampByte(cur * 0.25 + cleanAvg * 0.75)
+          }
         }
       }
     }

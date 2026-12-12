@@ -345,10 +345,73 @@ function computeMeanLuminanceDiff(
   return innerSum / innerCount - outerSum / outerCount
 }
 
+function inpaintStarFromRing(
+  output: Uint8ClampedArray,
+  width: number,
+  xStart: number,
+  yStart: number,
+  xEnd: number,
+  yEnd: number,
+  alphaMap: Float32Array,
+  size: AlphaSize,
+): void {
+  const fg: Array<{ x: number; y: number; a: number }> = []
+  const bg: Array<{ x: number; y: number; r: number; g: number; b: number }> = []
+
+  for (let y = yStart; y < yEnd; y++) {
+    const dy = y - yStart
+    const aRow = dy * size
+    const imgRow = y * width
+    for (let x = xStart; x < xEnd; x++) {
+      const dx = x - xStart
+      const a = alphaMap[aRow + dx]
+      const idx = (imgRow + x) * 4
+      if (a > 0.03) {
+        fg.push({ x, y, a })
+      } else {
+        bg.push({
+          x,
+          y,
+          r: output[idx],
+          g: output[idx + 1],
+          b: output[idx + 2],
+        })
+      }
+    }
+  }
+
+  if (fg.length === 0 || bg.length === 0) return
+
+  for (const p of fg) {
+    let wSum = 0
+    let rSum = 0
+    let gSum = 0
+    let bSum = 0
+    for (const q of bg) {
+      const d2 = (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y)
+      if (d2 > 900) continue // only use nearby ring pixels within 30px
+      const w = 1 / (d2 * d2 + 1)
+      wSum += w
+      rSum += q.r * w
+      gSum += q.g * w
+      bSum += q.b * w
+    }
+    if (wSum > 0) {
+      const idx = (p.y * width + p.x) * 4
+      // Smoothly blend based on alpha presence
+      const blend = Math.min(1, p.a * 4.5)
+      output[idx] = clampByte(output[idx] * (1 - blend) + (rSum / wSum) * blend)
+      output[idx + 1] = clampByte(output[idx + 1] * (1 - blend) + (gSum / wSum) * blend)
+      output[idx + 2] = clampByte(output[idx + 2] * (1 - blend) + (bSum / wSum) * blend)
+    }
+  }
+}
+
 /**
  * Remove watermark at (x0, y0) using reverse alpha blending:
  * C = (C' - alpha * 255) / (1 - alpha), with alpha clamped to <= 0.99.
- * Automatically adapts alpha strength k if a bright ghost remains (e.g. mobile/compressed images).
+ * Automatically adapts alpha strength k and falls back to ring-based reconstruction
+ * if a distorted/compressed mobile preview still leaves a visible ghost.
  */
 export function removeWatermarkAt(
   rgba: Uint8ClampedArray,
@@ -420,6 +483,25 @@ export function removeWatermarkAt(
       output[idx] = clampByte((output[idx] - alpha * 255) / invAlpha)
       output[idx + 1] = clampByte((output[idx + 1] - alpha * 255) / invAlpha)
       output[idx + 2] = clampByte((output[idx + 2] - alpha * 255) / invAlpha)
+    }
+  }
+
+  // If a visible bright/dark residual still remains (common on mobile-resized/compressed images),
+  // reconstruct the star region cleanly from the surrounding ring.
+  if (strengthOverride === undefined) {
+    const postDiff = computeMeanLuminanceDiff(
+      output,
+      width,
+      xStart,
+      yStart,
+      xEnd,
+      yEnd,
+      alphaMap,
+      size,
+      0,
+    )
+    if (Math.abs(postDiff) > 5) {
+      inpaintStarFromRing(output, width, xStart, yStart, xEnd, yEnd, alphaMap, size)
     }
   }
 

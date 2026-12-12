@@ -58,7 +58,7 @@ export interface ProcessResult {
 }
 
 export const NCC_THRESHOLD = 0.32
-export const FALLBACK_NCC_THRESHOLD = 0.62
+export const FALLBACK_NCC_THRESHOLD = 0.45
 export const SEARCH_RADIUS = 12
 export const MAX_ALPHA = 0.99
 
@@ -267,9 +267,22 @@ export function detectWatermark(
       )
 
       if (fine.ncc > best.ncc && fine.ncc >= FALLBACK_NCC_THRESHOLD) {
-        best = fine
-        bestSize = cand.s
-        usedFallback = true
+        const rawDiff = computeMeanLuminanceDiff(
+          rgba,
+          width,
+          fine.x,
+          fine.y,
+          Math.min(width, fine.x + cand.s),
+          Math.min(height, fine.y + cand.s),
+          cand.map,
+          cand.s,
+          0,
+        )
+        if (rawDiff >= 18) {
+          best = fine
+          bestSize = cand.s
+          usedFallback = true
+        }
       }
     }
   }

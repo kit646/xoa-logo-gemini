@@ -408,6 +408,12 @@ function inpaintStarFromRing(
 
   if (fg.length === 0 || bg.length === 0) return
 
+  // Compute high-frequency texture from an adjacent clean patch (left or above) so
+  // reconstructed pixels keep the exact film/stone grain instead of looking blurry at 800% zoom.
+  const srcX = xStart >= boxW + 8 ? xStart - boxW - 4 : Math.max(0, xStart)
+  const srcY = xStart >= boxW + 8 ? yStart : Math.max(0, yStart - boxH - 4)
+  const hasCleanPatch = srcX !== xStart || srcY !== yStart
+
   for (const p of fg) {
     let wSum = 0
     let rSum = 0
@@ -424,9 +430,33 @@ function inpaintStarFromRing(
     }
     if (wSum > 0) {
       const idx = (p.y * width + p.x) * 4
-      output[idx] = clampByte(rSum / wSum)
-      output[idx + 1] = clampByte(gSum / wSum)
-      output[idx + 2] = clampByte(bSum / wSum)
+      const dx = p.x - xStart
+      const dy = p.y - yStart
+
+      for (let c = 0; c < 3; c++) {
+        let val = (c === 0 ? rSum : c === 1 ? gSum : bSum) / wSum
+        if (hasCleanPatch) {
+          const sx = srcX + dx
+          const sy = srcY + dy
+          const sIdx = (sy * width + sx) * 4
+          // 5x5 local mean around (sx, sy) to isolate high-frequency grain
+          let localSum = 0
+          let localCount = 0
+          for (let ky = -2; ky <= 2; ky++) {
+            const ny = sy + ky
+            if (ny < 0) continue
+            for (let kx = -2; kx <= 2; kx++) {
+              const nx = sx + kx
+              if (nx < 0 || nx >= width) continue
+              localSum += output[(ny * width + nx) * 4 + c]
+              localCount++
+            }
+          }
+          const highFreq = output[sIdx + c] - localSum / Math.max(1, localCount)
+          val += highFreq * 0.9
+        }
+        output[idx + c] = clampByte(val)
+      }
     }
   }
 }
@@ -532,14 +562,14 @@ export function removeWatermarkAt(
     }
   }
 
-  // Soften 1-2px contour seam caused by JPEG/WebP compression or sub-pixel shifts when zoomed in
-  const snapshot = new Uint8ClampedArray(output)
-  for (let y = yStart + 1; y < yEnd - 1; y++) {
-    const dy = y - yStart
+  // Soften 1-2px contour seam caused by JPEG/WebP compression or sub-pixel shifts when zoomed in.
+  // Average ONLY from non-contour neighbors so a dark 1px etched outline never reinforces itself.
+  const boxW = xEnd - xStart
+  const boxH = yEnd - yStart
+  const contourMask = new Uint8Array(boxW * boxH)
+  for (let dy = 1; dy < boxH - 1; dy++) {
     const aRow = dy * size
-    const imgRow = y * width
-    for (let x = xStart + 1; x < xEnd - 1; x++) {
-      const dx = x - xStart
+    for (let dx = 1; dx < boxW - 1; dx++) {
       const a = alphaMap[aRow + dx]
       const hasStarNeighbor =
         alphaMap[(dy - 1) * size + dx] > 0.08 ||
@@ -552,27 +582,36 @@ export function removeWatermarkAt(
         alphaMap[dy * size + (dx - 1)] === 0 ||
         alphaMap[dy * size + (dx + 1)] === 0
 
-      const isContour = (a === 0 && hasStarNeighbor) || (a > 0 && a < 0.25 && hasOuterNeighbor)
-      if (!isContour) continue
+      if ((a === 0 && hasStarNeighbor) || (a > 0 && a < 0.25 && hasOuterNeighbor)) {
+        contourMask[dy * boxW + dx] = 1
+      }
+    }
+  }
 
+  const snapshot = new Uint8ClampedArray(output)
+  for (let dy = 1; dy < boxH - 1; dy++) {
+    const y = yStart + dy
+    const imgRow = y * width
+    for (let dx = 1; dx < boxW - 1; dx++) {
+      if (!contourMask[dy * boxW + dx]) continue
+      const x = xStart + dx
       const idx = (imgRow + x) * 4
-      const nOffsets = [
-        ((y - 1) * width + x) * 4,
-        ((y + 1) * width + x) * 4,
-        (y * width + (x - 1)) * 4,
-        (y * width + (x + 1)) * 4,
-        ((y - 1) * width + (x - 1)) * 4,
-        ((y - 1) * width + (x + 1)) * 4,
-        ((y + 1) * width + (x - 1)) * 4,
-        ((y + 1) * width + (x + 1)) * 4,
-      ]
+
       for (let c = 0; c < 3; c++) {
         let sum = 0
-        for (const nIdx of nOffsets) {
-          sum += snapshot[nIdx + c]
+        let count = 0
+        for (let oy = -1; oy <= 1; oy++) {
+          for (let ox = -1; ox <= 1; ox++) {
+            if (ox === 0 && oy === 0) continue
+            if (contourMask[(dy + oy) * boxW + (dx + ox)]) continue
+            sum += snapshot[((y + oy) * width + (x + ox)) * 4 + c]
+            count++
+          }
         }
-        const avg = sum / nOffsets.length
-        output[idx + c] = clampByte(snapshot[idx + c] * 0.35 + avg * 0.65)
+        if (count > 0) {
+          const cleanAvg = sum / count
+          output[idx + c] = clampByte(snapshot[idx + c] * 0.2 + cleanAvg * 0.8)
+        }
       }
     }
   }

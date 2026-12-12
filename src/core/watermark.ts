@@ -423,6 +423,51 @@ export function removeWatermarkAt(
     }
   }
 
+  // Soften 1-2px contour seam caused by JPEG/WebP compression or sub-pixel shifts when zoomed in
+  const snapshot = new Uint8ClampedArray(output)
+  for (let y = yStart + 1; y < yEnd - 1; y++) {
+    const dy = y - yStart
+    const aRow = dy * size
+    const imgRow = y * width
+    for (let x = xStart + 1; x < xEnd - 1; x++) {
+      const dx = x - xStart
+      const a = alphaMap[aRow + dx]
+      const hasStarNeighbor =
+        alphaMap[(dy - 1) * size + dx] > 0.08 ||
+        alphaMap[(dy + 1) * size + dx] > 0.08 ||
+        alphaMap[dy * size + (dx - 1)] > 0.08 ||
+        alphaMap[dy * size + (dx + 1)] > 0.08
+      const hasOuterNeighbor =
+        alphaMap[(dy - 1) * size + dx] === 0 ||
+        alphaMap[(dy + 1) * size + dx] === 0 ||
+        alphaMap[dy * size + (dx - 1)] === 0 ||
+        alphaMap[dy * size + (dx + 1)] === 0
+
+      const isContour = (a === 0 && hasStarNeighbor) || (a > 0 && a < 0.25 && hasOuterNeighbor)
+      if (!isContour) continue
+
+      const idx = (imgRow + x) * 4
+      const nOffsets = [
+        ((y - 1) * width + x) * 4,
+        ((y + 1) * width + x) * 4,
+        (y * width + (x - 1)) * 4,
+        (y * width + (x + 1)) * 4,
+        ((y - 1) * width + (x - 1)) * 4,
+        ((y - 1) * width + (x + 1)) * 4,
+        ((y + 1) * width + (x - 1)) * 4,
+        ((y + 1) * width + (x + 1)) * 4,
+      ]
+      for (let c = 0; c < 3; c++) {
+        let sum = 0
+        for (const nIdx of nOffsets) {
+          sum += snapshot[nIdx + c]
+        }
+        const avg = sum / nOffsets.length
+        output[idx + c] = clampByte(snapshot[idx + c] * 0.35 + avg * 0.65)
+      }
+    }
+  }
+
   return output
 }
 

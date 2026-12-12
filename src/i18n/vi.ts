@@ -38,6 +38,8 @@ export const vi = {
     reapply: 'Áp dụng lại',
     forceApply: 'Vẫn xóa tại vị trí này',
     resetPos: 'Về vị trí tự động',
+    strengthLabel: 'Cường độ xóa',
+    strengthAuto: 'Tự động',
     compareBefore: 'Trước',
     compareAfter: 'Sau',
     loupeTitle: 'Kính lúp vùng logo (4x)',

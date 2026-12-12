@@ -5,7 +5,7 @@ export interface WorkerRequest {
   width: number
   height: number
   buffer: ArrayBuffer
-  manualOverride?: { x: number; y: number; force?: boolean }
+  manualOverride?: { x: number; y: number; force?: boolean; strength?: number }
 }
 
 export interface WorkerResponse {

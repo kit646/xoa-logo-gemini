@@ -249,13 +249,20 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
     return () => window.removeEventListener('paste', handlePaste)
   }, [enqueueFiles])
 
-  const handleManualApply = async (id: string, x: number, y: number, force: boolean) => {
+  const handleManualApply = async (
+    id: string,
+    x: number,
+    y: number,
+    force: boolean,
+    strength?: number,
+  ) => {
     const target = items.find((it) => it.id === id)
     if (!target) return
     const res = await processImageInWorker(target.rgba, target.width, target.height, {
       x,
       y,
       force,
+      strength,
     })
     const cleanedUrl = rgbaToDataUrl(res.cleanedData, target.width, target.height)
     setItems((prev) =>
@@ -659,7 +666,9 @@ export function RemoverTab({ items, setItems, onSaveCleanedToHistory }: RemoverT
                 width={activeItem.width}
                 height={activeItem.height}
                 detection={activeItem.detection}
-                onManualApply={(x, y, force) => handleManualApply(activeItem.id, x, y, force)}
+                onManualApply={(x, y, force, strength) =>
+                  handleManualApply(activeItem.id, x, y, force, strength)
+                }
                 onResetAuto={() => handleResetAuto(activeItem.id)}
               />
             </div>

@@ -9,7 +9,7 @@ interface BeforeAfterCompareProps {
   width: number
   height: number
   detection: DetectionResult
-  onManualApply: (x: number, y: number, force: boolean) => void
+  onManualApply: (x: number, y: number, force: boolean, strength?: number) => void
   onResetAuto: () => void
 }
 
@@ -25,6 +25,7 @@ export function BeforeAfterCompare({
   const [showManual, setShowManual] = useState(false)
   const [manualX, setManualX] = useState(detection.x)
   const [manualY, setManualY] = useState(detection.y)
+  const [strength, setStrength] = useState<number | 'auto'>('auto')
 
   const containerRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
@@ -226,7 +227,10 @@ export function BeforeAfterCompare({
           {showManual && (
             <button
               type="button"
-              onClick={onResetAuto}
+              onClick={() => {
+                setStrength('auto')
+                onResetAuto()
+              }}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#252C3D] px-2.5 py-1 text-xs text-slate-300 hover:bg-[#1C212E]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -263,9 +267,31 @@ export function BeforeAfterCompare({
                 />
               </label>
 
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                <span>{vi.remove.strengthLabel}:</span>
+                <input
+                  type="range"
+                  min={1.0}
+                  max={2.6}
+                  step={0.1}
+                  value={strength === 'auto' ? 1.5 : strength}
+                  onChange={(e) => {
+                    const val = Number(e.target.value)
+                    setStrength(val)
+                    onManualApply(manualX, manualY, true, val)
+                  }}
+                  className="w-28 accent-[#38BDF8]"
+                />
+                <span className="font-mono text-[#38BDF8]">
+                  {strength === 'auto' ? vi.remove.strengthAuto : `${strength.toFixed(1)}x`}
+                </span>
+              </label>
+
               <button
                 type="button"
-                onClick={() => onManualApply(manualX, manualY, true)}
+                onClick={() =>
+                  onManualApply(manualX, manualY, true, strength === 'auto' ? undefined : strength)
+                }
                 className="rounded-lg bg-[#0EA5E9] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0284C7] transition-colors"
               >
                 {vi.remove.forceApply}

@@ -344,6 +344,7 @@ export function removeWatermarkAt(
   x0: number,
   y0: number,
   size: AlphaSize,
+  strengthOverride?: number,
 ): Uint8ClampedArray {
   const output = new Uint8ClampedArray(rgba)
   const alphaMap = getAlphaMapForSize(size)
@@ -353,39 +354,41 @@ export function removeWatermarkAt(
   const xEnd = Math.min(width, xStart + size)
   const yEnd = Math.min(height, yStart + size)
 
-  let k = 1.0
-  const baseDiff = computeMeanLuminanceDiff(
-    rgba,
-    width,
-    xStart,
-    yStart,
-    xEnd,
-    yEnd,
-    alphaMap,
-    size,
-    1.0,
-  )
+  let k = strengthOverride ?? 1.0
+  if (strengthOverride === undefined) {
+    const baseDiff = computeMeanLuminanceDiff(
+      rgba,
+      width,
+      xStart,
+      yStart,
+      xEnd,
+      yEnd,
+      alphaMap,
+      size,
+      1.0,
+    )
 
-  if (baseDiff > 6) {
-    let lo = 1.0
-    let hi = 2.4
-    for (let iter = 0; iter < 8; iter++) {
-      const mid = (lo + hi) / 2
-      const diff = computeMeanLuminanceDiff(
-        rgba,
-        width,
-        xStart,
-        yStart,
-        xEnd,
-        yEnd,
-        alphaMap,
-        size,
-        mid,
-      )
-      if (diff > 0) lo = mid
-      else hi = mid
+    if (baseDiff > 2.5) {
+      let lo = 1.0
+      let hi = 2.6
+      for (let iter = 0; iter < 10; iter++) {
+        const mid = (lo + hi) / 2
+        const diff = computeMeanLuminanceDiff(
+          rgba,
+          width,
+          xStart,
+          yStart,
+          xEnd,
+          yEnd,
+          alphaMap,
+          size,
+          mid,
+        )
+        if (diff > 0) lo = mid
+        else hi = mid
+      }
+      k = (lo + hi) / 2
     }
-    k = (lo + hi) / 2
   }
 
   for (let y = yStart; y < yEnd; y++) {
@@ -446,14 +449,22 @@ export function processImageBuffer(
   rgba: Uint8ClampedArray,
   width: number,
   height: number,
-  manualOverride?: { x: number; y: number; force?: boolean },
+  manualOverride?: { x: number; y: number; force?: boolean; strength?: number },
 ): ProcessResult {
   if (manualOverride) {
     const { size, nominalX, nominalY, alphaMap } = getNominalWatermarkGeometry(width, height)
     const ncc = computeNCC(rgba, width, manualOverride.x, manualOverride.y, alphaMap, size)
     const shouldRemove = manualOverride.force || ncc >= NCC_THRESHOLD
     const cleanedData = shouldRemove
-      ? removeWatermarkAt(rgba, width, height, manualOverride.x, manualOverride.y, size)
+      ? removeWatermarkAt(
+          rgba,
+          width,
+          height,
+          manualOverride.x,
+          manualOverride.y,
+          size,
+          manualOverride.strength,
+        )
       : new Uint8ClampedArray(rgba)
 
     return {

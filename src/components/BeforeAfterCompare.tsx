@@ -119,7 +119,7 @@ export function BeforeAfterCompare({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-[1fr_240px]">
+      <div className="grid items-start gap-4 lg:grid-cols-[1fr_240px]">
         {/* Interactive Before / After Slider */}
         <div
           ref={containerRef}
@@ -277,10 +277,10 @@ export function BeforeAfterCompare({
                 <span>{vi.remove.strengthLabel}:</span>
                 <input
                   type="range"
-                  min={1.0}
-                  max={4.0}
-                  step={0.1}
-                  value={strength === 'auto' ? 1.8 : strength}
+                  min={0.5}
+                  max={3.0}
+                  step={0.05}
+                  value={strength === 'auto' ? 1.0 : strength}
                   onChange={(e) => {
                     const val = Number(e.target.value)
                     setStrength(val)
@@ -289,7 +289,7 @@ export function BeforeAfterCompare({
                   className="w-28 accent-[#38BDF8]"
                 />
                 <span className="font-mono text-[#38BDF8]">
-                  {strength === 'auto' ? vi.remove.strengthAuto : `${strength.toFixed(1)}x`}
+                  {strength === 'auto' ? vi.remove.strengthAuto : `${strength.toFixed(2)}x`}
                 </span>
               </label>
 

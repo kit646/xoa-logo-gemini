@@ -22,7 +22,7 @@ function downsampleAlphaMap(src: Float32Array, srcSize: number, dstSize: number)
         }
       }
       const val = count > 0 ? sum / count : 0
-      dst[y * dstSize + x] = val < 0.02 ? 0 : val
+      dst[y * dstSize + x] = val < 0.002 ? 0 : val
     }
   }
   return dst
@@ -499,10 +499,10 @@ export function removeWatermarkAt(
       1.0,
     )
 
-    if (baseDiff > 2.0) {
-      let lo = 1.0
-      let hi = 3.5
-      for (let iter = 0; iter < 12; iter++) {
+    if (Math.abs(baseDiff) > 1.0) {
+      let lo = 0.55
+      let hi = 2.8
+      for (let iter = 0; iter < 14; iter++) {
         const mid = (lo + hi) / 2
         const diff = computeMeanLuminanceDiff(
           rgba,
